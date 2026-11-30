@@ -1,13 +1,12 @@
 package nangorblast.controller;
 
-import java.util.concurrent.locks.ReentrantLock;
-
 import nangorblast.core.Game;
 import nangorblast.input.InputHandler;
 import nangorblast.view.GameView;
 
 /**
- * Menjalankan 4 thread game (input, enemy, bomb dan map, render) yang berbagi satu lock.
+ * Menjalankan 4 thread game (input, enemy, bomb dan map, render) yang berbagi satu objek lock (kontrak no. 3).
+ * GameEngine tidak berisi aturan game. Setiap loop hanya memanggil method Game di dalam synchronized (lock).
  */
 public class GameEngine {
 
@@ -15,12 +14,15 @@ public class GameEngine {
     public static final String ENEMY_THREAD_NAME = "enemy-loop";
     public static final String BOMB_MAP_THREAD_NAME = "bomb-map-loop";
     public static final String RENDER_THREAD_NAME = "render-loop";
+    // Jeda tidur setiap loop dalam milidetik (sekitar 20 siklus per detik).
+    public static final long LOOP_INTERVAL_MILLIS = 50;
 
     private final Game game;
     private final GameView view;
     private final InputHandler input;
-    private volatile boolean running;
-    private final ReentrantLock lock;
+    // Satu-satunya objek lock bersama untuk semua perubahan state game (pola MsLunch, materi 13-3).
+    private final Object lock = new Object();
+    private boolean running;
     private Thread inputLoop;
     private Thread enemyLoop;
     private Thread bombMapLoop;
@@ -31,27 +33,61 @@ public class GameEngine {
         this.view = view;
         this.input = input;
         this.running = false;
-        this.lock = new ReentrantLock();
     }
 
     /**
      * Membuat dan menjalankan keempat thread.
+     * Aturan (kontrak no. 3):
+     * - Setiap thread dibuat dengan new Thread(new XxxLoop(), NAMA_THREAD), lalu start().
+     * - Nama thread memakai konstanta INPUT_THREAD_NAME, ENEMY_THREAD_NAME, BOMB_MAP_THREAD_NAME, RENDER_THREAD_NAME.
+     * Kondisi gagal:
+     * - Engine sudah berjalan: tidak melakukan apa-apa.
+     * Contoh:
+     * - Setelah start(), ada 4 thread hidup bernama input-loop, enemy-loop, bomb-map-loop, dan render-loop.
      */
     public void start() {
         // TODO
     }
 
     /**
-     * Menghentikan keempat thread dan menunggu sampai selesai.
+     * Menghentikan keempat thread dan menunggu sampai semuanya selesai.
+     * Aturan (kontrak no. 3, materi 13-2):
+     * - Panggil interrupt() ke setiap thread, lalu join() ke setiap thread. Jangan memakai Thread.stop().
+     * - join() tidak boleh dipanggil di dalam synchronized (lock), supaya tidak deadlock.
+     * - join() bisa melempar InterruptedException. Tangkap, panggil Thread.currentThread().interrupt() supaya status
+     *   interrupt tidak hilang, lalu keluar dari method. Jangan dibiarkan dengan catch kosong.
+     * Kondisi gagal:
+     * - Engine belum berjalan: tidak melakukan apa-apa.
+     * Contoh:
+     * - Kembali ke menu: stop() dipanggil, keempat thread berakhir, lalu menu ditampilkan.
      */
     public void stop() {
         // TODO
     }
 
+    /**
+     * Menghentikan sementara permainan tanpa mematikan thread.
+     * Aturan (F09, kontrak no. 3):
+     * - Di dalam synchronized (lock), ubah gameState menjadi PAUSED. Semua loop tetap hidup tapi melewati update,
+     *   sehingga timer, fuse, enemy, dan mekanisme map ikut berhenti.
+     * Kondisi gagal:
+     * - gameState bukan PLAYING: tidak melakukan apa-apa.
+     * Contoh:
+     * - Timer 120.0 saat pause, 10 detik kemudian resume: timer masih 120.0.
+     */
     public void pause() {
         // TODO
     }
 
+    /**
+     * Melanjutkan permainan dari PAUSED.
+     * Aturan (F09):
+     * - Di dalam synchronized (lock), ubah gameState kembali menjadi PLAYING. Kondisi sama persis seperti sebelum pause.
+     * Kondisi gagal:
+     * - gameState bukan PAUSED: tidak melakukan apa-apa.
+     * Contoh:
+     * - Bomb dengan sisa fuse 1.0 saat pause: setelah resume, sisa fuse tetap 1.0.
+     */
     public void resume() {
         // TODO
     }
@@ -60,7 +96,11 @@ public class GameEngine {
         return game;
     }
 
-    public ReentrantLock getLock() {
+    /**
+     * Objek lock bersama. Class lain yang mengubah state game di luar keempat loop (misalnya GameController saat
+     * pause atau restart) wajib memakai synchronized (getLock()).
+     */
+    public Object getLock() {
         return lock;
     }
 
@@ -68,19 +108,83 @@ public class GameEngine {
         return running;
     }
 
-    private void updateEnemies(double dt) {
-        // TODO
+    /**
+     * Loop input: membaca tombol, lalu menjalankan perintahnya di dalam lock.
+     * Aturan (kontrak no. 3 dan 15):
+     * - Ulangi selama thread belum di-interrupt.
+     * - Baca input.nextAction() di luar lock, karena membaca tombol bisa menunggu.
+     * - Kalau ada perintah, jalankan game.handleCommand(cmd) di dalam synchronized (lock).
+     * - Thread.sleep(LOOP_INTERVAL_MILLIS) di luar lock. InterruptedException berarti loop berakhir.
+     * Kondisi gagal:
+     * - nextAction() mengembalikan null atau NONE: tidak ada yang dijalankan di siklus itu.
+     * Contoh:
+     * - Pemain menekan D: InputCommand(0, MOVE_RIGHT) diteruskan ke game.handleCommand.
+     */
+    private class InputLoop implements Runnable {
+
+        @Override
+        public void run() {
+            // TODO
+        }
     }
 
-    private void updateBombsAndMap(double dt) {
-        // TODO
+    /**
+     * Loop enemy: menggerakkan Normal Enemy dan menjalankan pola boss.
+     * Aturan (kontrak no. 3 dan 15):
+     * - Ulangi selama thread belum di-interrupt.
+     * - Hitung dt (detik) dari selisih waktu sejak siklus sebelumnya.
+     * - Di dalam synchronized (lock), panggil game.updateEnemies(dt). Game sendiri yang melewati update saat PAUSED.
+     * - Thread.sleep(LOOP_INTERVAL_MILLIS) di luar lock. InterruptedException berarti loop berakhir.
+     * Kondisi gagal:
+     * - Tidak ada.
+     * Contoh:
+     * - Saat PLAYING, Normal Enemy melangkah setiap 0,5 detik sesuai NormalEnemy.SPEED.
+     */
+    private class EnemyLoop implements Runnable {
+
+        @Override
+        public void run() {
+            // TODO
+        }
     }
 
-    private void tickTimer(double dt) {
-        // TODO
+    /**
+     * Loop bomb dan map: fuse, explosion, Gate, timer, dan pengecekan WIN/LOSE.
+     * Aturan (kontrak no. 3 dan 15):
+     * - Ulangi selama thread belum di-interrupt.
+     * - Hitung dt (detik) dari selisih waktu sejak siklus sebelumnya.
+     * - Di dalam synchronized (lock), panggil game.updateBombsAndMap(dt).
+     * - Thread.sleep(LOOP_INTERVAL_MILLIS) di luar lock. InterruptedException berarti loop berakhir.
+     * Kondisi gagal:
+     * - Tidak ada.
+     * Contoh:
+     * - NormalBomb meledak sekitar 3 detik setelah dipasang.
+     */
+    private class BombMapLoop implements Runnable {
+
+        @Override
+        public void run() {
+            // TODO
+        }
     }
 
-    private void checkGameOver() {
-        // TODO
+    /**
+     * Loop render: menampilkan map dan HUD.
+     * Aturan (kontrak no. 3):
+     * - Ulangi selama thread belum di-interrupt.
+     * - Di dalam synchronized (lock): frame = view.buildFrame(game).
+     * - Di luar lock: view.showFrame(frame). Mencetak bisa lambat, jadi tidak boleh menahan lock.
+     * - Thread.sleep(LOOP_INTERVAL_MILLIS) di luar lock. InterruptedException berarti loop berakhir.
+     * Kondisi gagal:
+     * - Tidak ada. Saat PAUSED, frame tetap dibangun dan ditampilkan tapi isinya tidak berubah.
+     * Contoh:
+     * - Sekitar 20 kali per detik, map dan HUD (nyawa, score, timer, jenis bomb) digambar ulang.
+     */
+    private class RenderLoop implements Runnable {
+
+        @Override
+        public void run() {
+            // TODO
+        }
     }
 }

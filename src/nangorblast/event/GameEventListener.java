@@ -1,7 +1,7 @@
 package nangorblast.event;
 
 /**
- * Penerima event dari GameEventBus (Observer pattern).
+ * Penerima event dari GameEventBus (Event Notification, kontrak no. 10).
  */
 public interface GameEventListener {
 
