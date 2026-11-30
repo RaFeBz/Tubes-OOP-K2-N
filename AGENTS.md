@@ -28,6 +28,7 @@ make run     # build lalu jalankan nangorblast.Main
 make clean
 ```
 
+- **Make di Windows:** install sekali dengan `winget install ezwinports.make`. Kalau setelah install `make` belum dikenali, tambahkan folder `bin` milik paket itu ke PATH user (lokasinya di `%LOCALAPPDATA%\Microsoft\WinGet\Packages\ezwinports.make_...\bin`), lalu buka terminal baru.
 - **Java:** semua anggota pakai **JDK 17 atau lebih baru**, dan Makefile compile dengan `javac --release 17 -encoding UTF-8`. Jadi jangan pakai fitur Java di atas versi 17.
 - Main class: `nangorblast.Main`. Source ada di `src/nangorblast/...`.
 - Library eksternal (jar) disimpan di `lib/` dan dimasukkan ke classpath lewat Makefile.
@@ -50,7 +51,7 @@ src/nangorblast/
   Main.java
   controller/   GameController, GameEngine
   view/         GameView (interface), CliView, SwingView (B01)
-  input/        InputHandler (interface), KeyboardInputHandler, SwingInputHandler (B01), PlayerAction
+  input/        InputHandler (interface), KeyboardInputHandler, SwingInputHandler (B01), PlayerAction, InputCommand
   core/         Game, GameState, EntityManager, ScoreManager, Position, Direction
   event/        GameEventBus, GameEvent, GameEventListener (Observer)
   mapmaker/     MapEditor, MapWriter (B03)
@@ -86,6 +87,25 @@ src/nangorblast/
 10. **Event (Observer, untuk B05).** Kejadian penting dikirim lewat `GameEventBus` ke listener yang terdaftar, misalnya `ScoreManager` dan logger. Jangan menambah score secara langsung dari class lain.
     - `GameEvent` berisi `GameEventType type`, `Object source`, dan `Position position`.
     - Nilai `GameEventType`: `ENEMY_KILLED`, `BOSS_KILLED`, `PLAYER_DAMAGED`, `PLAYER_DIED`, `PLAYER_RESPAWNED`, `BOMB_PLACED`, `BOMB_EXPLODED`, `BLOCK_DESTROYED`, `POWERUP_SPAWNED`, `POWERUP_TAKEN`, `GATE_TOGGLED`, `GAME_WON`, `GAME_LOST`. Kalau butuh jenis baru, tambahkan di sini dulu.
+11. **Signature yang berubah dari class diagram (sudah disetujui).**
+    - `Game` dibuat dengan `Game(GameMap map, int playerCount)`. Semua aksi player menerima parameter `Player`, misalnya `movePlayer(Player p, Direction d)`, `placeBomb(Player p)`, `selectBomb(Player p, BombType t)`, `detonateRemote(Player p)`.
+    - `selectedBomb` ada di `Player`, bukan di `Game`, karena di co-op tiap player memilih bomb sendiri.
+    - `Explosion` menerima `BombType` dari bomb asalnya, supaya `Block.isDestructible(BombType)` bisa dipanggil.
+    - `GameEngine` menerima `Game`, `GameView`, dan `InputHandler`.
+    - `ScoreManager implements GameEventListener`. `GameView` punya `showPauseMenu()`.
+12. **Kecepatan.** Satuannya tile per detik, jadi jeda antar langkah = `1.0 / speed`.
+
+| Konstanta | Nilai |
+|---|---|
+| `Player.BASE_SPEED` | 4.0 |
+| Speed Up | +2.0 per power-up, maksimal 8.0 (sama dengan +100%) |
+| Di Water Tile | speed × `WaterTile.SPEED_FACTOR` (0.5) |
+| `NormalEnemy.SPEED` | 2.0 |
+| `BossEnemy.SPEED` | 1.0 |
+| `Bubble.SPEED` | 6.0 |
+
+    Angka ini boleh disetel ulang saat testing, asal diubah di konstanta dan dikabari di grup.
+13. **Input P1 dan P2.** `PlayerAction` tidak membedakan player. `InputHandler.nextAction()` mengembalikan `InputCommand` (package `input`) berisi `int playerIndex` (0 untuk P1, 1 untuk P2) dan `PlayerAction action`. Kalau tidak ada input, kembalikan `null` atau command dengan `PlayerAction.NONE`. Aksi menu dan pause tidak terikat player, jadi `playerIndex`-nya 0.
 
 ## Konvensi kode
 

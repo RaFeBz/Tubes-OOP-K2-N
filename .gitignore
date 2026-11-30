@@ -4,6 +4,9 @@
 *.o
 *.d
 
+# Log game (java.util.logging)
+/logs/
+
 # Berkas sementara editor/OS
 *.swp
 *.swo
