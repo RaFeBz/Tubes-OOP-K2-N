@@ -16,13 +16,17 @@ public abstract class Tile {
         this.position = position;
     }
 
+    /**
+     * Apakah tile ini bisa dilalui berdasarkan jenis tile saja. Default: bisa. Block dicek terpisah oleh Game.
+     */
     public boolean isWalkable() {
-        // TODO
         return true;
     }
 
+    /**
+     * Apakah tile ini menghentikan penyebaran ledakan. Default: tidak (Water juga tidak menghalangi).
+     */
     public boolean blocksExplosion() {
-        // TODO
         return false;
     }
 
@@ -34,14 +38,17 @@ public abstract class Tile {
     }
 
     /**
-     * Dipanggil sekali saat player masuk ke tile ini (bukan saat diam di atasnya).
+     * Dipanggil sekali saat player masuk ke tile ini (bukan saat diam di atasnya). Default: tidak ada efek.
      */
     public void onEnter(Player p, GameMap map) {
-        // TODO
+        // Tile biasa tidak punya efek saat dimasuki. SwitchTile meng-override method ini.
     }
 
+    /**
+     * Memperbarui tile yang punya perilaku berbasis waktu. Default: tidak ada.
+     */
     public void update(double dt) {
-        // TODO
+        // Belum ada tile yang berubah karena waktu. Gate diproses lewat GameMap.updateGates.
     }
 
     public Position getPosition() {
