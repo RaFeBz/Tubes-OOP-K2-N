@@ -22,23 +22,75 @@ public class Tsunami implements AttackPattern {
         this.lines = LINES;
     }
 
+    /**
+     * Menentukan tile yang akan diserang Tsunami.
+     * Aturan (F05, kontrak no. 14):
+     * - Pilih baris atau kolom secara acak (peluang 50:50), yang melewati posisi target saat warning.
+     * - Area mencakup seluruh baris atau seluruh kolom di dalam map (tabel Leviathan di F05).
+     * - Fase 2: tambah satu baris atau kolom yang bersebelahan dengan garis pertama. Kalau garis pertama baris,
+     *   pilih acak baris di atas atau di bawahnya. Kalau kolom, pilih acak kolom di kiri atau kanannya.
+     *   Garis tambahan harus masih di dalam map.
+     * - Dipanggil sekali saat WARNING dimulai. Hasilnya dikunci di boss.lockedTiles dan tampil '!'.
+     * Kondisi gagal:
+     * - target null: list kosong.
+     * Contoh:
+     * - Fase 1, P1 di (6,3), terpilih baris: semua tile di baris y = 3.
+     * - Fase 1, P1 di (6,3), terpilih kolom: semua tile di kolom x = 6.
+     * - Fase 2, P1 di (6,3), terpilih baris dan arah bawah: baris y = 3 dan y = 4.
+     * - Fase 2, P1 di (6,3), terpilih kolom dan arah kiri: kolom x = 6 dan x = 5.
+     * Dipakai oleh: BossEnemy.lockTarget.
+     */
     @Override
-    public List<Position> getWarningTiles(BossEnemy boss, Player target) {
+    public List<Position> getWarningTiles(BossEnemy boss, Player target, Game game) {
         // TODO
         return new ArrayList<>();
     }
 
+    /**
+     * Menjalankan serangan Tsunami. Dipanggil berulang selama ACTIVE. dt dalam detik.
+     * Aturan (F05, kontrak no. 14):
+     * - Player yang berada di boss.getLockedTiles() dikenai game.damagePlayer(p, boss.getCurrentActivation()).
+     * - Satu serangan hanya memberi damage sekali per player.
+     * - Serangan tidak merusak block.
+     * Kondisi gagal:
+     * - Tidak ada player di area: tidak ada efek.
+     * Contoh:
+     * - Baris y = 3 diserang dan P1 pindah ke (7,3) selama ACTIVE: nyawa P1 berkurang 1.
+     * - P1 sempat pindah ke (8,4) sebelum ACTIVE: tidak terkena.
+     * Dipakai oleh: BossEnemy.update.
+     */
     @Override
-    public void execute(Game game) {
+    public void execute(BossEnemy boss, Game game, double dt) {
         // TODO
     }
 
+    /**
+     * Lama fase ACTIVE Tsunami dalam detik.
+     * Aturan (F05):
+     * - 1,5 detik (DURATION) di kedua fase. Yang berubah di fase 2 hanya jumlah garis.
+     * Kondisi gagal:
+     * - Tidak ada.
+     * Contoh:
+     * - getDuration(1): 1.5.
+     * - getDuration(2): 1.5.
+     * Dipakai oleh: BossEnemy.update.
+     */
     @Override
     public double getDuration(int phase) {
         // TODO
         return DURATION;
     }
 
+    /**
+     * Apakah boss menjadi vulnerable setelah pola ini.
+     * Aturan (F05, kontrak no. 14):
+     * - Leviathan vulnerable setelah Tsunami, jadi return true.
+     * Kondisi gagal:
+     * - Tidak ada.
+     * Contoh:
+     * - grantsVulnerability(): true.
+     * Dipakai oleh: BossEnemy.update saat masuk COOLDOWN.
+     */
     @Override
     public boolean grantsVulnerability() {
         // TODO

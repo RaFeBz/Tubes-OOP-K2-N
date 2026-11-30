@@ -90,7 +90,7 @@ src/nangorblast/
 11. **Signature yang berubah dari class diagram (sudah disetujui).**
     - `Game` dibuat dengan `Game(GameMap map, int playerCount)`. Semua aksi player menerima parameter `Player`, misalnya `movePlayer(Player p, Direction d)`, `placeBomb(Player p)`, `selectBomb(Player p, BombType t)`, `detonateRemote(Player p)`.
     - `selectedBomb` ada di `Player`, bukan di `Game`, karena di co-op tiap player memilih bomb sendiri.
-    - `Explosion` menerima `BombType` dari bomb asalnya, supaya `Block.isDestructible(BombType)` bisa dipanggil.
+    - `Explosion` dibuat dengan `Explosion(Bomb source)` dan menyimpan bomb asalnya. Posisi, range, owner, dan `BombType` diambil dari bomb itu. Damage ke boss memakai `source.getBossDamage()` (polymorphism dari subclass `Bomb`).
     - `GameEngine` menerima `Game`, `GameView`, dan `InputHandler`.
     - `ScoreManager implements GameEventListener`. `GameView` punya `showPauseMenu()`.
 12. **Kecepatan.** Satuannya tile per detik, jadi jeda antar langkah = `1.0 / speed`.
@@ -106,6 +106,69 @@ src/nangorblast/
 
     Angka ini boleh disetel ulang saat testing, asal diubah di konstanta dan dikabari di grup.
 13. **Input P1 dan P2.** `PlayerAction` tidak membedakan player. `InputHandler.nextAction()` mengembalikan `InputCommand` (package `input`) berisi `int playerIndex` (0 untuk P1, 1 untuk P2) dan `PlayerAction action`. Kalau tidak ada input, kembalikan `null` atau command dengan `PlayerAction.NONE`. Aksi menu dan pause tidak terikat player, jadi `playerIndex`-nya 0.
+
+14. **Keputusan desain alur game (menjawab semua `TANYAKAN` di skeleton).**
+    - **Event hanya dikirim oleh `Game`.** Method entity yang tidak menerima `Game` (misalnya `Player.takeDamage`, `Enemy.takeDamage`, `Block.destroy`, `Bomb.explode`) tidak mengirim event. Method itu cukup mengubah state-nya sendiri dan mengembalikan hasil (`boolean` atau objek). `Game` yang memanggilnya, lalu mengirim event.
+    - **Semua damage dan penghancuran lewat method di `Game`:**
+      - `Game.damagePlayer(Player p, Object source)` memanggil `p.takeDamage(source)`. Kalau damage masuk, `Game` mengirim `PLAYER_DAMAGED`. Kalau nyawa habis, `Game` mengirim `PLAYER_DIED` dan mengecek LOSE. Kalau masih punya nyawa, `Game` memanggil `respawnPlayer(p)`, yang mencari tile kosong lewat BFS lalu memberi invulnerable 1,5 detik.
+      - `Game.damageEnemy(Enemy e, int amount)` memanggil `e.takeDamage(amount)`. Kalau enemy mati, `Game` mengirim `ENEMY_KILLED` atau `BOSS_KILLED`.
+      - `Game.destroyBlock(Block b)` menghancurkan block, memunculkan power-up (hidden atau peluang 30%), lalu mengirim `BLOCK_DESTROYED` dan `POWERUP_SPAWNED` kalau ada.
+      - `Game.explodeBomb(Bomb b)` membuat `Explosion`, menjalankan `spread`, lalu memproses semua yang kena, mengembalikan kapasitas bomb ke owner, dan mengirim `BOMB_EXPLODED`.
+    - **`Player.takeDamage(Object source)` mengembalikan `boolean`** (`true` kalau damage masuk). Method ini hanya mengurangi nyawa dan mencatat `damagedBy`. Respawn dilakukan `Game.respawnPlayer`.
+    - **`Explosion.spread(GameMap map, List<Block> blocks)` hanya menghitung.** Hasilnya disimpan di `affectedTiles` dan `hitBlocks` (block yang terkena dan memang bisa hancur oleh bomb ini). Penghancuran dilakukan `Game.destroyBlock`.
+    - **Damage ke boss:** `BossEnemy.takeDamage(int amount)`. Kalau boss sedang tidak vulnerable, tidak terjadi apa-apa. Explosion memanggil `game.damageEnemy(boss, source.getBossDamage())`.
+    - **Pola serangan boss (`AttackPattern`):**
+      - `List<Position> getWarningTiles(BossEnemy boss, Player target, Game game)` dipanggil sekali saat WARNING dimulai. Hasilnya dikunci di `boss.lockedTiles` dan ditampilkan sebagai `!`.
+      - `void execute(BossEnemy boss, Game game, double dt)` dipanggil berulang selama ACTIVE. Player yang berada di `boss.getLockedTiles()` dikenai `game.damagePlayer(p, boss.getCurrentActivation())`.
+      - `boss.getCurrentActivation()` adalah objek baru yang dibuat setiap kali ACTIVE dimulai, supaya satu serangan hanya memberi damage sekali per player.
+      - `boolean grantsVulnerability()` di setiap pola menentukan apakah boss vulnerable setelah pola itu. Hapus `Leviathan.isVulnerableAfter`.
+    - **Power-up:** logikanya hanya di `PowerUp.applyTo(Player p)`. Hapus `Player.applyPowerUp`. `Player` cukup menyediakan setter yang menahan nilai maksimal.
+    - **Jeda langkah:** setiap entity yang bergerak (`Player`, `NormalEnemy`, `BossEnemy`, `Bubble`) punya `moveCooldown`. `update(dt, ...)` menguranginya, dan entity hanya boleh melangkah kalau `moveCooldown <= 0`. Setelah melangkah, `moveCooldown = 1.0 / kecepatanEfektif`. Untuk player di Water Tile, kecepatan efektifnya dikali 0.5.
+    - **Chase Enemy:** jarak deteksi diukur dengan jarak Manhattan (`Position.distanceTo`), dan CHASE terjadi kalau jaraknya ≤ 3. Kalau target dalam jarak deteksi tapi tidak ada jalur BFS (misalnya terhalang Gate CLOSED), enemy tetap patrol.
+    - **Tsunami:** pilih baris atau kolom secara acak (50:50), yang melewati posisi target. Di fase 2, tambah satu baris atau kolom yang bersebelahan (acak atas/bawah atau kiri/kanan, yang masih di dalam map).
+    - **Bubble Attack fase 2:** gelembung pertama ke posisi target. Gelembung kedua ke player lain kalau mode co-op. Di mode 1 player, gelembung kedua ke tile acak yang bisa dilalui dalam jarak 2 tile dari target, dan bukan tile yang sama.
+    - **Gerak boss:** boss hanya bergerak saat COOLDOWN, 1 langkah menuju player hidup terdekat lewat BFS, dengan `BossEnemy.SPEED`, dan tidak boleh keluar dari area pertarungan. Saat WARNING dan ACTIVE, boss diam.
+    - **Area pertarungan boss (sementara, sampai dijawab asisten):** kotak `x` 9 sampai 12 dan `y` 5 sampai 8 (0-indexed), yaitu kolom 10–13 dan baris 6–9 di layout spek. Simpan sebagai konstanta `Leviathan.ARENA_MIN` dan `Leviathan.ARENA_MAX` supaya mudah diganti.
+
+15. **Keputusan lanjutan (menjawab semua `BELUM DIATUR`).**
+    - **Aturan umum:** detail kecil yang hanya berpengaruh di dalam satu fitur boleh diputuskan sendiri oleh PIC-nya. Tulis keputusannya di Javadoc method itu dan kabari grup. Yang menyangkut class milik orang lain wajib ditambahkan ke AGENTS.md dulu.
+    - **Pembagian kerja `GameEngine` dan `Game`:** `GameEngine` tidak berisi aturan game. Setiap loop hanya memanggil method `Game` di dalam lock:
+      - `input-loop`: `game.handleCommand(InputCommand cmd)`
+      - `enemy-loop`: `game.updateEnemies(double dt)`
+      - `bomb-map-loop`: `game.updateBombsAndMap(double dt)`, termasuk mengurangi timer, mengurus explosion, mengurus Gate, dan mengecek WIN/LOSE
+      - `render-loop`: `view.render(game)`
+      Kalau `Game.update` sudah ada, method itu boleh dihapus.
+    - **Bisa dilewati atau tidak:**
+      - `Game.isWalkableForPlayer(Position)`: di dalam map, tile bisa dilalui (bukan Gate CLOSED), tidak ada block aktif, bomb aktif, enemy, atau boss.
+      - `Game.isWalkableForEnemy(Position)`: sama, tapi player **tidak** menghalangi (kontak memberi damage) dan enemy lain tetap menghalangi.
+      - Water Tile bisa dilewati semuanya.
+    - **Tipe enemy** ditentukan di bagian `[patrol]` file map dengan format `x,y TYPE x1,y1 x2,y2 ...` (TYPE = `PATROL` atau `CHASE`). Enemy yang tidak punya baris patrol diam di spawn-nya.
+    - **Patrol:** jalur bolak-balik melalui titik-titik patrol. Antar titik bergerak 1 tile per langkah mengikuti BFS. Kalau langkah berikutnya terhalang, enemy menunggu di tempat dan mencoba lagi di langkah berikutnya.
+    - **Bomb:** memilih REMOTE sebelum punya Remote Detonator ditolak di `selectBomb` (pilihan tidak berubah). DETONATE meledakkan **semua** Remote Bomb aktif milik player itu. Override `RemoteBomb.trigger` boleh dihapus kalau isinya sama dengan `Bomb.trigger`.
+    - **Damage berulang:**
+      - Source damage untuk kontak dengan enemy atau boss adalah objek enemy itu sendiri.
+      - Explosion tetap memberi damage selama 0,5 detik ke siapa pun yang masuk ke `affectedTiles`, dengan source objek explosion itu.
+      - `Player.clearDamageSources()` dipanggil di `Game.respawnPlayer`, supaya enemy yang sama bisa memberi damage lagi setelah invulnerable habis.
+    - **Respawn:** tile dianggap terisi kalau ada block, bomb, enemy, boss, atau player lain, atau tile-nya tidak bisa dilalui. Kalau tidak ada tile kosong sama sekali, player tetap ditaruh di spawn dan peringatan dicatat ke log.
+    - **Target terdekat:** kalau dua player sama jauhnya, pilih player dengan index lebih kecil (P1).
+    - **Boss:**
+      - Siklus dimulai dari COOLDOWN (5 detik, tidak vulnerable), supaya pemain punya jeda di awal.
+      - Kalau tidak ada target hidup, boss tetap di COOLDOWN dan tidak menyerang.
+      - "Pola yang bisa dipakai" untuk Leviathan adalah keempat polanya, dengan syarat tidak mengulang pola sebelumnya.
+      - Arah hadap boss untuk Angler Smash ditentukan saat WARNING, menghadap target pada sumbu yang selisihnya paling besar. Kalau selisihnya sama, pakai sumbu horizontal.
+      - Tile serangan area yang berada di luar map dibuang.
+      - `BossEnemy.showWarning` dihapus. View membaca `boss.getLockedTiles()` dan `BossAttackState` untuk menampilkan `!`.
+      - `Enemy.move(Direction, Game)` tetap ada sebagai helper untuk subclass.
+    - **Bubble:**
+      - Lintasan bergerak horizontal dulu, lalu vertikal, dari boss ke target. Lintasan berhenti sebelum block atau Gate CLOSED.
+      - Seluruh tile lintasan ditampilkan sebagai `!` saat WARNING.
+      - Gelembung dibuat saat ACTIVE dimulai dan bergerak sepanjang lintasan, dengan kecepatan diatur supaya tiba tepat di akhir 0,75 detik.
+      - Player kena damage kalau berada di tile yang sedang ditempati gelembung.
+    - **MapValidator:**
+      - Jumlah setiap simbol spawn dihitung. Lebih dari satu `P`, `B`, atau `X`, atau jumlah `E` selain 5, berarti map tidak valid.
+      - Spawn boleh berada di Water Tile, tapi tidak boleh di Gate, Switch, atau block.
+    - **Argumen null:** factory dan constructor melempar `IllegalArgumentException`. Method update dan aksi mengabaikan null (tidak melakukan apa-apa).
+    - **B03 Map Maker:** detailnya diputuskan Rafeb sebagai PIC. Syarat minimal: layout awal berisi `#` di pinggir dan `.` di dalam, input yang tidak valid memunculkan pesan lalu meminta input ulang, map wajib lolos `MapValidator` sebelum disimpan ke `config/custom/<nama>.txt`, dan `[patrol]` boleh kosong.
 
 ## Konvensi kode
 

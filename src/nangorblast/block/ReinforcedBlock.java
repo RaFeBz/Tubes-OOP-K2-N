@@ -12,6 +12,19 @@ public class ReinforcedBlock extends Block {
         super(pos);
     }
 
+    /**
+     * Menentukan apakah block ini hancur oleh bomb jenis tertentu.
+     * Aturan (F03):
+     * - Reinforced Block menghentikan semua jenis ledakan, tapi hanya hancur oleh Pumped Bomb.
+     * - Blue Resort tidak punya Reinforced Block, tapi class ini tetap dipakai untuk map lain (misalnya dari Map Maker).
+     * Kondisi gagal:
+     * - bomb bukan PUMPED: return false.
+     * Contoh:
+     * - isDestructible(PUMPED): true.
+     * - isDestructible(NORMAL): false.
+     * - isDestructible(REMOTE): false.
+     * Dipakai oleh: Explosion.spread.
+     */
     @Override
     public boolean isDestructible(BombType bomb) {
         // TODO
