@@ -15,4 +15,9 @@ public class FloorTile extends Tile {
     public boolean isWalkable() {
         return true;
     }
+
+    @Override
+    public char getSymbol() {
+        return MapLoader.FLOOR;
+    }
 }

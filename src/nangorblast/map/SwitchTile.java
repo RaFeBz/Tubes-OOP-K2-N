@@ -24,4 +24,9 @@ public class SwitchTile extends Tile {
         }
         map.toggleGates();
     }
+
+    @Override
+    public char getSymbol() {
+        return MapLoader.SWITCH;
+    }
 }
