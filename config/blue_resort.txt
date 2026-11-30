@@ -1,0 +1,20 @@
+[layout]
+##############
+#P...W...D..X#
+#.##W##.##.E.#
+#..SWG...D...#
+###WWW##.##..#
+#.E.W...#....#
+#D..G...W..B.#
+#...S.E.W....#
+#E......D...E#
+##############
+
+[patrol]
+# satu baris per Normal Enemy: x,y titik spawn lalu urutan titik patrol (x,y), jalurnya bolak-balik
+# DIISI Rashid dan Rafa. Tentukan juga tiap enemy PATROL atau CHASE.
+
+[hidden_powerup]
+# x,y posisi Destructible Block lalu jenis power-up
+# Spek mewajibkan minimal satu Remote Detonator yang pasti bisa didapat. Usulan: di block (9,1).
+9,1 REMOTE_DETONATOR
