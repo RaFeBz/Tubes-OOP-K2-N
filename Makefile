@@ -8,6 +8,8 @@ MAIN    := nangorblast.Main
 JAVAC   := javac
 JAVA    := java
 JFLAGS  := --release 17 -encoding UTF-8
+# JLine memakai akses native untuk raw mode terminal. Flag ini mencegah peringatan "restricted method" di JDK baru.
+JVMFLAGS := --enable-native-access=ALL-UNNAMED
 
 # Cari semua file .java secara rekursif tanpa perintah shell, supaya sama di Windows dan Linux.
 rwildcard = $(foreach d,$(wildcard $(1:=/*)),$(call rwildcard,$d,$2) $(filter $(subst *,%,$2),$d))
@@ -40,10 +42,10 @@ build:
 	$(JAVAC) $(JFLAGS) -cp "$(LIB_CP)" -d $(OUT_DIR) $(SOURCES)
 
 run: build
-	$(JAVA) -cp "$(CP)" $(MAIN)
+	$(JAVA) $(JVMFLAGS) -cp "$(CP)" $(MAIN)
 
 run-gui: build
-	$(JAVA) -cp "$(CP)" $(MAIN) --gui
+	$(JAVA) $(JVMFLAGS) -cp "$(CP)" $(MAIN) --gui
 
 clean:
 	$(call RM_DIR,$(OUT_DIR))

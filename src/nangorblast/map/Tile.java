@@ -51,6 +51,11 @@ public abstract class Tile {
         // Belum ada tile yang berubah karena waktu. Gate diproses lewat GameMap.updateGates.
     }
 
+    /**
+     * Simbol tile ini di tampilan map, sesuai legenda file map (konstanta di MapLoader).
+     */
+    public abstract char getSymbol();
+
     public Position getPosition() {
         return position;
     }
