@@ -204,7 +204,7 @@ public class Game {
      * - InputCommand(0, MOVE_RIGHT): P1 melangkah ke kanan kalau boleh.
      * - InputCommand(1, PLACE_BOMB) di mode 1 player: diabaikan.
      * - InputCommand(0, PAUSE) saat PLAYING: gameState jadi PAUSED.
-     * Dipakai oleh: GameEngine (input-loop), di dalam lock.
+     * Dipakai oleh: GameEngine (input-loop), di dalam synchronized (lock).
      */
     public void handleCommand(InputCommand cmd) {
         // TODO
@@ -222,7 +222,7 @@ public class Game {
      * Contoh:
      * - Saat PAUSED, updateEnemies(0.1) tidak menggerakkan enemy mana pun.
      * - Chase Enemy masuk ke tile P1: P1 kehilangan 1 nyawa lalu respawn.
-     * Dipakai oleh: GameEngine (enemy-loop), di dalam lock.
+     * Dipakai oleh: GameEngine (enemy-loop), di dalam synchronized (lock).
      */
     public void updateEnemies(double dt) {
         // TODO
@@ -248,7 +248,7 @@ public class Game {
      * - Timer 300.0, updateBombsAndMap(0.1): timer 299.9.
      * - Timer 0.05, updateBombsAndMap(0.1): timer 0.0, gameState LOSE.
      * - NormalBomb dengan sisa fuse 0.05, updateBombsAndMap(0.1): bomb meledak.
-     * Dipakai oleh: GameEngine (bomb-map-loop), di dalam lock.
+     * Dipakai oleh: GameEngine (bomb-map-loop), di dalam synchronized (lock).
      */
     public void updateBombsAndMap(double dt) {
         // TODO
@@ -442,7 +442,7 @@ public class Game {
      * - Kalau spawn kosong, kembalikan spawn.
      * - Kalau spawn terisi, cari tile kosong terdekat lewat BFS (GameMap.nearestWalkable).
      * Kondisi gagal:
-     * - Tidak ada tile kosong sama sekali: kembalikan spawn, lalu catat peringatan ke log (logs/game.log).
+     * - Tidak ada tile kosong sama sekali: kembalikan spawn, lalu catat peringatan lewat GameLogger.getInstance().warning(...).
      * - spawn null: tidak melakukan apa-apa dan mengembalikan null.
      * Contoh:
      * - Spawn (1,1) kosong: (1,1).

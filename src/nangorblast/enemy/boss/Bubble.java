@@ -9,20 +9,15 @@ import nangorblast.core.Position;
  */
 public class Bubble {
 
-    // Tile per detik.
-    public static final double SPEED = 6.0;
-
     private Position position;
     private final Position target;
     private Direction direction;
-    private final double speed;
     private double moveCooldown;
     private boolean active;
 
     public Bubble(Position start, Position target) {
         this.position = start;
         this.target = target;
-        this.speed = SPEED;
         this.moveCooldown = 0.0;
         this.active = true;
     }
@@ -35,7 +30,7 @@ public class Bubble {
      * - moveCooldown berkurang sebesar dt. Gelembung hanya melangkah 1 tile kalau moveCooldown <= 0.
      * - Kecepatan diatur supaya gelembung tiba tepat di akhir lintasan saat BubbleAttack.DURATION (0,75 detik)
      *   habis: kecepatan = jumlah tile lintasan / 0,75, jadi moveCooldown = 0,75 / jumlah tile lintasan.
-     *   Kontrak no. 15 ini menggantikan Bubble.SPEED dari kontrak no. 12 untuk gerak gelembung.
+     *   Tidak ada konstanta kecepatan tetap untuk gelembung (kontrak no. 12 dan 15).
      * - PIC memutuskan: panjang lintasan dihitung di constructor dengan cara yang sama seperti
      *   BubbleAttack.getWarningTiles. Kalau butuh Game untuk mengecek block, tambahkan parameter
      *   List<Position> path ke constructor dan hitung lintasannya di BubbleAttack.

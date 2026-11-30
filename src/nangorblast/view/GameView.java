@@ -12,9 +12,16 @@ public interface GameView {
     void showHowToPlay();
 
     /**
-     * Menggambar map dan HUD (nyawa, score, timer, jenis bomb) dari state game.
+     * Membaca state game dan membangun teks satu frame (map dan HUD) dengan StringBuilder, tanpa mencetak apa pun.
+     * Dipanggil di dalam synchronized (lock) oleh render-loop (kontrak no. 3).
      */
-    void render(Game game);
+    String buildFrame(Game game);
+
+    /**
+     * Menampilkan frame hasil buildFrame ke layar. Dipanggil di luar synchronized (lock) supaya thread lain
+     * tidak menunggu proses cetak (kontrak no. 3).
+     */
+    void showFrame(String frame);
 
     void showPauseMenu();
 
