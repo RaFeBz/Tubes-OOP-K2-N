@@ -122,7 +122,7 @@ src/nangorblast/
 
 - `main` hanya berisi kode stabil dan dokumen. Release M2 dibuat dari `main`.
 - `dev` adalah branch integrasi. Semua fitur di-PR ke `dev`, dan `dev` baru di-merge ke `main` saat rilis.
-- **Satu branch per fitur dari spek**, dibuat dari `dev` terbaru dan di-PR balik ke `dev`:
+- **Satu branch per fitur dari spek.** Semua branch di tabel ini **sudah dibuat** dari `dev` dan sudah ada di GitHub. Jangan membuat branch fitur baru dengan nama lain. Setiap branch di-PR balik ke `dev`:
 
 | Fitur | Nama branch | PIC |
 |---|---|---|
@@ -146,12 +146,12 @@ src/nangorblast/
 - Aturan branch per fitur:
   1. **Satu orang, satu branch aktif.** Selesaikan satu fitur, PR, merge ke `dev`, baru buka fitur berikutnya.
   2. **PR kecil dan cepat.** Tidak perlu menunggu sempurna, asal `make build` sukses dan tidak merusak fitur lain.
-  3. **Selalu buat branch dari `dev` terbaru.** Kalau fitur butuh fitur lain (misalnya F02 butuh F01), tunggu yang dibutuhkan masuk `dev` dulu.
-  4. Branch boleh dihapus setelah di-merge.
+  3. **Sebelum mulai kerja di sebuah branch, tarik `dev` terbaru ke branch itu** (`git checkout F0x-...` lalu `git pull origin dev`), karena branch dibuat lebih awal dan bisa ketinggalan. Lakukan juga sebelum membuat PR. Kalau fitur butuh fitur lain (misalnya F02 butuh F01), tunggu yang dibutuhkan masuk `dev` dulu.
+  4. Jangan hapus branch setelah di-merge, supaya riwayat per fitur tetap terlihat untuk buklet.
 - Tujuannya sesuai Pedoman di spek: kalau satu fitur bermasalah, cukup revert merge-nya tanpa mengganggu fitur lain.
 - Pesan commit dalam **bahasa Inggris**, format `[code] short message` dengan kata kerja bentuk perintah (add, fix, update, remove), misalnya `[F07] add BFS pathfinding to GameMap`, `[B02] add basic bomb kick`, `[DOC] update README`, `[FIX] gate not closing when bomb is on tile`, `[SETUP] add class skeleton and Makefile`.
 - PR ke `dev` wajib `make build` sukses dan dicek sekilas oleh satu anggota lain sebelum merge. Kalau mendesak, boleh merge sendiri asal dikabari di grup.
-- Sebelum mulai kerja, selalu `git pull` dari `dev` dulu.
+- Setiap hari sebelum mulai kerja, jalankan `git pull origin dev` di branch yang sedang dikerjakan.
 - Repo punya `.gitattributes` berisi `* text=auto` dan `Makefile text eol=lf` supaya line ending Windows tidak merusak Makefile.
 
 ## Format file map: `config/blue_resort.txt`
