@@ -238,9 +238,11 @@ public class Game {
      * - Update Gate lewat GameMap.updateGates dengan posisi yang sedang ditempati player, enemy, dan bomb,
      *   supaya Gate yang pendingClose baru menutup saat tile-nya kosong.
      * - Buang entity yang tidak aktif (EntityManager.removeInactive).
-     * - Cek isWin dan isLose. Kalau WIN, tambahkan bonus lewat ScoreManager.addWinBonus (100 per nyawa tersisa,
-     *   10 per detik timer tersisa), set gameState WIN, lalu kirim GAME_WON. Kalau LOSE, set gameState LOSE
-     *   lalu kirim GAME_LOST.
+     * - Cek isWin dan isLose. Kalau WIN, set gameState WIN lalu kirim GAME_WON dengan source this:
+     *   eventBus.publish(new GameEvent(GameEventType.GAME_WON, this, posisi player di exit)).
+     *   ScoreManager yang menambah bonus (100 per sisa nyawa, 10 per detik sisa timer) dengan membaca Game ini.
+     *   Jangan menambah bonus sendiri di sini, supaya tidak dihitung dua kali (F08).
+     *   Kalau LOSE, set gameState LOSE lalu kirim GAME_LOST.
      * - Hanya berjalan saat gameState PLAYING.
      * Kondisi gagal:
      * - gameState bukan PLAYING: tidak melakukan apa-apa, jadi timer dan fuse berhenti saat PAUSED.
@@ -281,8 +283,10 @@ public class Game {
      * Memberi damage ke enemy atau boss dan menangani akibatnya (satu-satunya jalur damage ke enemy).
      * Aturan (F05, kontrak no. 14):
      * - Panggil e.takeDamage(amount). Untuk boss, damage hanya masuk kalau boss sedang vulnerable.
-     * - Kalau enemy mati, kirim event ENEMY_KILLED (Normal Enemy) atau BOSS_KILLED (boss).
-     *   ScoreManager menambah score lewat event itu (100 untuk Normal Enemy, 500 untuk boss).
+     * - Kalau enemy mati, kirim event ENEMY_KILLED (Normal Enemy) atau BOSS_KILLED (boss) dengan source = enemy
+     *   yang mati: eventBus.publish(new GameEvent(GameEventType.ENEMY_KILLED, e, e.getPosition())).
+     * - ScoreManager menambah score sebesar e.getScoreValue() dari source event itu (100 untuk Normal Enemy,
+     *   500 untuk Leviathan). Event dengan source selain Enemy tidak menambah score.
      * Kondisi gagal:
      * - Enemy sudah tidak aktif: tidak melakukan apa-apa.
      * - Boss tidak vulnerable: health tidak berubah dan tidak ada event.
