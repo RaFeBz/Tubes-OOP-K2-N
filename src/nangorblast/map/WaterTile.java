@@ -13,9 +13,11 @@ public class WaterTile extends Tile {
         super(pos);
     }
 
+    /**
+     * Speed player dikali 0,5 selama berada di Water Tile (F07).
+     */
     @Override
     public double speedModifier() {
-        // TODO
-        return NORMAL_SPEED_MODIFIER;
+        return SPEED_FACTOR;
     }
 }
