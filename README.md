@@ -30,7 +30,7 @@ make clean   # hapus folder bin/
 
 Makefile menangani pemisah classpath Windows (`;`) dan Linux/macOS (`:`), jadi perintahnya sama di semua OS. Log game ditulis ke `logs/game.log`, bukan ke layar, supaya tampilan map tetap rapi.
 
-Untuk mode GUI (B01), pakai `make run-gui`.
+Untuk mode GUI (B01), pakai `make run-gui`. Mode GUI masih dalam pengerjaan.
 
 ## Kontrol
 
