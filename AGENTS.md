@@ -122,14 +122,14 @@ src/nangorblast/
 | B04 Local Multiplayer | `B04-LocalMultiplayer` | Ahsan |
 | B05 Design Pattern | `B05-DesignPattern` | semua |
 
-- Perbaikan bug di `dev` pakai branch `FIX-<deskripsi-singkat>`, misalnya `FIX-gate-tidak-menutup`.
+- Perbaikan bug di `dev` pakai branch `FIX-<short-description>` dalam bahasa Inggris, misalnya `FIX-gate-not-closing`.
 - Aturan branch per fitur:
   1. **Satu orang, satu branch aktif.** Selesaikan satu fitur, PR, merge ke `dev`, baru buka fitur berikutnya.
   2. **PR kecil dan cepat.** Tidak perlu menunggu sempurna, asal `make build` sukses dan tidak merusak fitur lain.
   3. **Selalu buat branch dari `dev` terbaru.** Kalau fitur butuh fitur lain (misalnya F02 butuh F01), tunggu yang dibutuhkan masuk `dev` dulu.
   4. Branch boleh dihapus setelah di-merge.
 - Tujuannya sesuai Pedoman di spek: kalau satu fitur bermasalah, cukup revert merge-nya tanpa mengganggu fitur lain.
-- Format pesan commit: `[kode] pesan singkat`, misalnya `[F07] tambah BFS di GameMap`, `[B02] bomb kick dasar`, `[DOC] update README`, `[FIX] gate tidak menutup saat ada bomb`, `[SETUP] skeleton dan Makefile`.
+- Pesan commit dalam **bahasa Inggris**, format `[code] short message` dengan kata kerja bentuk perintah (add, fix, update, remove), misalnya `[F07] add BFS pathfinding to GameMap`, `[B02] add basic bomb kick`, `[DOC] update README`, `[FIX] gate not closing when bomb is on tile`, `[SETUP] add class skeleton and Makefile`.
 - PR ke `dev` wajib `make build` sukses dan dicek sekilas oleh satu anggota lain sebelum merge. Kalau mendesak, boleh merge sendiri asal dikabari di grup.
 - Sebelum mulai kerja, selalu `git pull` dari `dev` dulu.
 - Repo punya `.gitattributes` berisi `* text=auto` dan `Makefile text eol=lf` supaya line ending Windows tidak merusak Makefile.
