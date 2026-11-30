@@ -29,6 +29,12 @@ public class PatrolEnemy extends NormalEnemy {
      */
     @Override
     public void update(double dt, Game game) {
-        // TODO
+        if (!isActive() || game == null || dt < 0.0) {
+            return;
+        }
+        moveCooldown = Math.max(0.0, moveCooldown - dt);
+        if (moveCooldown <= 0.0) {
+            patrol(game);
+        }
     }
 }

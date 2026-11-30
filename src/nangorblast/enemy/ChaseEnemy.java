@@ -2,6 +2,7 @@ package nangorblast.enemy;
 
 import java.util.List;
 
+import nangorblast.core.Direction;
 import nangorblast.core.Game;
 import nangorblast.core.Position;
 import nangorblast.entity.Player;
@@ -46,7 +47,36 @@ public class ChaseEnemy extends NormalEnemy {
      */
     @Override
     public void update(double dt, Game game) {
-        // TODO
+        if (!isActive() || game == null || dt < 0.0) {
+            return;
+        }
+        moveCooldown = Math.max(0.0, moveCooldown - dt);
+        if (moveCooldown > 0.0) {
+            return;
+        }
+
+        Player target = game.getNearestAlivePlayer(position);
+        if (target == null) {
+            if (state == EnemyState.CHASE) {
+                returnToPatrol();
+            }
+            patrol(game);
+            return;
+        }
+
+        int distance = position.distanceTo(target.getPosition());
+        List<Position> path = game.getCurrentMap().findPath(position, target.getPosition());
+        boolean hasPath = position.equals(target.getPosition()) || !path.isEmpty();
+        if (distance <= detectionRange && hasPath) {
+            state = EnemyState.CHASE;
+            setReturningToPatrol(false);
+            chase(game, target);
+        } else {
+            if (state == EnemyState.CHASE) {
+                returnToPatrol();
+            }
+            patrol(game);
+        }
     }
 
     /**
@@ -63,7 +93,25 @@ public class ChaseEnemy extends NormalEnemy {
      * Dipakai oleh: update.
      */
     private void chase(Game game, Player target) {
-        // TODO
+        if (game == null || target == null || !target.isAlive()) {
+            return;
+        }
+        List<Position> path = game.getCurrentMap().findPath(position, target.getPosition());
+        if (path.isEmpty()) {
+            return;
+        }
+        Position next = path.get(0);
+        int dx = next.getX() - position.getX();
+        int dy = next.getY() - position.getY();
+        if (dx == 1) {
+            move(Direction.RIGHT, game);
+        } else if (dx == -1) {
+            move(Direction.LEFT, game);
+        } else if (dy == 1) {
+            move(Direction.DOWN, game);
+        } else if (dy == -1) {
+            move(Direction.UP, game);
+        }
     }
 
     /**
@@ -79,7 +127,8 @@ public class ChaseEnemy extends NormalEnemy {
      * Dipakai oleh: update.
      */
     private void returnToPatrol() {
-        // TODO
+        state = EnemyState.PATROL;
+        setReturningToPatrol(true);
     }
 
     public EnemyState getState() {

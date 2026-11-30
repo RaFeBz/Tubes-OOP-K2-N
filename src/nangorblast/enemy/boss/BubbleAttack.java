@@ -1,7 +1,9 @@
 package nangorblast.enemy.boss;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Random;
 
 import nangorblast.core.Game;
 import nangorblast.core.Position;
@@ -18,12 +20,15 @@ public class BubbleAttack implements AttackPattern {
     public static final int SECOND_TARGET_RADIUS = 2;
     public static final double DURATION = 0.75;
 
-    private int bubbles;
     private final List<Bubble> projectiles;
+    private final List<List<Position>> paths;
+    private final Random random;
+    private Object preparedActivation;
 
     public BubbleAttack() {
-        this.bubbles = BUBBLES;
         this.projectiles = new ArrayList<>();
+        this.paths = new ArrayList<>();
+        this.random = new Random();
     }
 
     /**
@@ -47,8 +52,41 @@ public class BubbleAttack implements AttackPattern {
      */
     @Override
     public List<Position> getWarningTiles(BossEnemy boss, Player target, Game game) {
-        // TODO
-        return new ArrayList<>();
+        List<Position> warningTiles = new ArrayList<>();
+        paths.clear();
+        preparedActivation = null;
+        if (boss == null || target == null || game == null) {
+            return warningTiles;
+        }
+
+        List<Position> targets = new ArrayList<>();
+        targets.add(target.getPosition());
+        if (boss.getCurrentPhase() >= 2) {
+            Position otherTarget = null;
+            for (Player player : game.getPlayers()) {
+                if (player != target && player.isAlive()) {
+                    otherTarget = player.getPosition();
+                    break;
+                }
+            }
+            if (otherTarget == null) {
+                otherTarget = chooseNearbyTileTarget(target, game);
+            }
+            if (otherTarget != null) {
+                targets.add(otherTarget);
+            }
+        }
+
+        for (Position destination : targets) {
+            List<Position> path = createPath(boss.getPosition(), destination, game);
+            paths.add(path);
+            for (Position tile : path) {
+                if (!warningTiles.contains(tile)) {
+                    warningTiles.add(tile);
+                }
+            }
+        }
+        return warningTiles;
     }
 
     /**
@@ -69,7 +107,37 @@ public class BubbleAttack implements AttackPattern {
      */
     @Override
     public void execute(BossEnemy boss, Game game, double dt) {
-        // TODO
+        if (boss == null || game == null) {
+            return;
+        }
+        Object activation = boss.getCurrentActivation();
+        if (activation == null) {
+            return;
+        }
+        if (preparedActivation != activation) {
+            projectiles.clear();
+            for (List<Position> path : paths) {
+                if (!path.isEmpty()) {
+                    projectiles.add(new Bubble(boss.getPosition(), path.get(path.size() - 1), path));
+                }
+            }
+            preparedActivation = activation;
+        }
+
+        for (Bubble bubble : projectiles) {
+            bubble.update(dt, game);
+            for (Player player : game.getPlayers()) {
+                if (player.isAlive() && bubble.getPosition().equals(player.getPosition())) {
+                    game.damagePlayer(player, activation);
+                }
+            }
+        }
+        Iterator<Bubble> iterator = projectiles.iterator();
+        while (iterator.hasNext()) {
+            if (!iterator.next().isActive()) {
+                iterator.remove();
+            }
+        }
     }
 
     /**
@@ -87,7 +155,6 @@ public class BubbleAttack implements AttackPattern {
      */
     @Override
     public double getDuration(int phase) {
-        // TODO
         return DURATION;
     }
 
@@ -103,11 +170,58 @@ public class BubbleAttack implements AttackPattern {
      */
     @Override
     public boolean grantsVulnerability() {
-        // TODO
         return false;
     }
 
     public List<Bubble> getProjectiles() {
         return projectiles;
+    }
+
+    private Position chooseNearbyTileTarget(Player target, Game game) {
+        List<Position> candidates = new ArrayList<>();
+        Position origin = target.getPosition();
+        for (int y = origin.getY() - SECOND_TARGET_RADIUS; y <= origin.getY() + SECOND_TARGET_RADIUS; y++) {
+            for (int x = origin.getX() - SECOND_TARGET_RADIUS; x <= origin.getX() + SECOND_TARGET_RADIUS; x++) {
+                Position candidate = new Position(x, y);
+                if (!candidate.equals(origin)
+                        && origin.distanceTo(candidate) <= SECOND_TARGET_RADIUS
+                        && game.isWalkableForPlayer(candidate)) {
+                    candidates.add(candidate);
+                }
+            }
+        }
+        if (candidates.isEmpty()) {
+            return null;
+        }
+        return candidates.get(random.nextInt(candidates.size()));
+    }
+
+    private List<Position> createPath(Position start, Position target, Game game) {
+        List<Position> path = new ArrayList<>();
+        int x = start.getX();
+        int y = start.getY();
+        while (x != target.getX()) {
+            x += x < target.getX() ? 1 : -1;
+            Position next = new Position(x, y);
+            if (isBlocked(next, game)) {
+                return path;
+            }
+            path.add(next);
+        }
+        while (y != target.getY()) {
+            y += y < target.getY() ? 1 : -1;
+            Position next = new Position(x, y);
+            if (isBlocked(next, game)) {
+                return path;
+            }
+            path.add(next);
+        }
+        return path;
+    }
+
+    private boolean isBlocked(Position position, Game game) {
+        return !game.getCurrentMap().isInside(position)
+                || !game.getCurrentMap().isWalkable(position)
+                || game.getBlockAt(position) != null;
     }
 }

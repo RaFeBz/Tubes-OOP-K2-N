@@ -18,6 +18,9 @@ public abstract class Enemy extends GameEntity {
 
     public Enemy(Position pos, int health, double speed, int scoreValue) {
         super(pos);
+        if (pos == null || health <= 0 || speed <= 0.0) {
+            throw new IllegalArgumentException("Enemy membutuhkan posisi, health, dan speed yang valid");
+        }
         this.health = health;
         this.speed = speed;
         this.scoreValue = scoreValue;
@@ -38,7 +41,14 @@ public abstract class Enemy extends GameEntity {
      * Dipakai oleh: Game.damageEnemy.
      */
     public void takeDamage(int d) {
-        // TODO
+        if (!active || d <= 0) {
+            return;
+        }
+        health -= d;
+        if (health <= 0) {
+            health = 0;
+            deactivate();
+        }
     }
 
     /**
@@ -58,7 +68,14 @@ public abstract class Enemy extends GameEntity {
      * Dipakai oleh: NormalEnemy.patrol, ChaseEnemy, BossEnemy.update (gerak saat COOLDOWN).
      */
     public void move(Direction d, Game game) {
-        // TODO
+        if (d == null || game == null || !active || moveCooldown > 0.0 || speed <= 0.0) {
+            return;
+        }
+        Position destination = position.move(d);
+        if (game.isWalkableForEnemy(destination)) {
+            setPosition(destination);
+            moveCooldown = 1.0 / speed;
+        }
     }
 
     public int getHealth() {
