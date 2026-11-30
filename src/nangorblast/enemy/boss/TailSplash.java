@@ -39,8 +39,23 @@ public class TailSplash implements AttackPattern {
      */
     @Override
     public List<Position> getWarningTiles(BossEnemy boss, Player target, Game game) {
-        // TODO
-        return new ArrayList<>();
+        List<Position> tiles = new ArrayList<>();
+        if (boss == null || game == null) {
+            return tiles;
+        }
+        Position center = boss.getPosition();
+        for (int y = -radius; y <= radius; y++) {
+            for (int x = -radius; x <= radius; x++) {
+                if (x == 0 && y == 0) {
+                    continue;
+                }
+                Position tile = new Position(center.getX() + x, center.getY() + y);
+                if (game.getCurrentMap().isInside(tile)) {
+                    tiles.add(tile);
+                }
+            }
+        }
+        return tiles;
     }
 
     /**
@@ -58,7 +73,14 @@ public class TailSplash implements AttackPattern {
      */
     @Override
     public void execute(BossEnemy boss, Game game, double dt) {
-        // TODO
+        if (boss == null || game == null) {
+            return;
+        }
+        for (Player player : game.getPlayers()) {
+            if (player.isAlive() && boss.getLockedTiles().contains(player.getPosition())) {
+                game.damagePlayer(player, boss.getCurrentActivation());
+            }
+        }
     }
 
     /**
@@ -74,8 +96,7 @@ public class TailSplash implements AttackPattern {
      */
     @Override
     public double getDuration(int phase) {
-        // TODO
-        return DURATION;
+        return phase >= 2 ? PHASE_2_DURATION : DURATION;
     }
 
     /**
@@ -90,7 +111,6 @@ public class TailSplash implements AttackPattern {
      */
     @Override
     public boolean grantsVulnerability() {
-        // TODO
-        return false;
+        return true;
     }
 }

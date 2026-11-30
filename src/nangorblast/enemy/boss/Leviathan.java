@@ -2,6 +2,7 @@ package nangorblast.enemy.boss;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 
 import nangorblast.core.Position;
 
@@ -16,6 +17,7 @@ public class Leviathan extends BossEnemy {
     public static final Position ARENA_MAX = new Position(12, 8);
 
     private final List<AttackPattern> patterns;
+    private final Random random;
 
     /**
      * Membuat Leviathan di spawn boss dengan 8 health dan empat pola serangan.
@@ -31,7 +33,11 @@ public class Leviathan extends BossEnemy {
     public Leviathan(Position pos) {
         super(pos, MAX_HEALTH);
         this.patterns = new ArrayList<>();
-        // TODO: isi patterns dengan TailSplash, AnglerSmash, BubbleAttack, Tsunami
+        this.patterns.add(new TailSplash());
+        this.patterns.add(new AnglerSmash());
+        this.patterns.add(new BubbleAttack());
+        this.patterns.add(new Tsunami());
+        this.random = new Random();
     }
 
     /**
@@ -50,12 +56,32 @@ public class Leviathan extends BossEnemy {
      */
     @Override
     protected AttackPattern chooseAttack() {
-        // TODO
-        return null;
+        if (patterns.isEmpty()) {
+            return null;
+        }
+        List<AttackPattern> choices = new ArrayList<>();
+        for (AttackPattern pattern : patterns) {
+            if (pattern != lastPattern || patterns.size() == 1) {
+                choices.add(pattern);
+            }
+        }
+        if (choices.isEmpty()) {
+            return null;
+        }
+        return choices.get(random.nextInt(choices.size()));
     }
 
     @Override
     public List<AttackPattern> getPatterns() {
-        return patterns;
+        return new ArrayList<>(patterns);
+    }
+
+    @Override
+    protected boolean isWithinArena(Position pos) {
+        return pos != null
+                && pos.getX() >= ARENA_MIN.getX()
+                && pos.getX() <= ARENA_MAX.getX()
+                && pos.getY() >= ARENA_MIN.getY()
+                && pos.getY() <= ARENA_MAX.getY();
     }
 }

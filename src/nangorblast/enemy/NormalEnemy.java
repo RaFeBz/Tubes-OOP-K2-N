@@ -16,10 +16,24 @@ public abstract class NormalEnemy extends Enemy {
     public static final double SPEED = 2.0;
 
     private final List<Position> patrolPath;
+    private int patrolIndex;
+    private int patrolDirection;
+    private boolean returningToPatrol;
 
     public NormalEnemy(Position pos, List<Position> path) {
         super(pos, HEALTH, SPEED, SCORE_VALUE);
-        this.patrolPath = path;
+        if (path == null) {
+            throw new IllegalArgumentException("Jalur patrol tidak boleh null");
+        }
+        for (Position point : path) {
+            if (point == null) {
+                throw new IllegalArgumentException("Titik jalur patrol tidak boleh null");
+            }
+        }
+        this.patrolPath = new java.util.ArrayList<>(path);
+        this.patrolIndex = 0;
+        this.patrolDirection = 1;
+        this.returningToPatrol = !path.isEmpty() && !pos.equals(path.get(0));
     }
 
     /**
@@ -42,10 +56,75 @@ public abstract class NormalEnemy extends Enemy {
      * Dipakai oleh: PatrolEnemy.update, ChaseEnemy.update (saat state PATROL).
      */
     protected void patrol(Game game) {
-        // TODO
+        if (game == null || !active || patrolPath.size() < 2) {
+            return;
+        }
+
+        if (returningToPatrol) {
+            int nearestIndex = -1;
+            List<Position> nearestPath = null;
+            for (int i = 0; i < patrolPath.size(); i++) {
+                List<Position> path = game.getCurrentMap().findPath(position, patrolPath.get(i));
+                if (position.equals(patrolPath.get(i))) {
+                    nearestIndex = i;
+                    nearestPath = path;
+                    break;
+                }
+                if (!path.isEmpty() && (nearestPath == null || path.size() < nearestPath.size())) {
+                    nearestIndex = i;
+                    nearestPath = path;
+                }
+            }
+            if (nearestIndex < 0) {
+                return;
+            }
+            if (position.equals(patrolPath.get(nearestIndex))) {
+                patrolIndex = nearestIndex;
+                returningToPatrol = false;
+                return;
+            }
+            moveToward(nearestPath, game);
+            return;
+        }
+
+        if (position.equals(patrolPath.get(patrolIndex))) {
+            patrolIndex += patrolDirection;
+            if (patrolIndex >= patrolPath.size()) {
+                patrolDirection = -1;
+                patrolIndex = patrolPath.size() - 2;
+            } else if (patrolIndex < 0) {
+                patrolDirection = 1;
+                patrolIndex = 1;
+            }
+        }
+
+        List<Position> path = game.getCurrentMap().findPath(position, patrolPath.get(patrolIndex));
+        moveToward(path, game);
     }
 
     public List<Position> getPatrolPath() {
-        return patrolPath;
+        return new java.util.ArrayList<>(patrolPath);
+    }
+
+    protected void setReturningToPatrol(boolean returningToPatrol) {
+        this.returningToPatrol = returningToPatrol;
+    }
+
+    private void moveToward(List<Position> path, Game game) {
+        if (path == null || path.isEmpty()) {
+            return;
+        }
+        Position next = path.get(0);
+        int dx = next.getX() - position.getX();
+        int dy = next.getY() - position.getY();
+        if (dx == 1) {
+            move(nangorblast.core.Direction.RIGHT, game);
+        } else if (dx == -1) {
+            move(nangorblast.core.Direction.LEFT, game);
+        } else if (dy == 1) {
+            move(nangorblast.core.Direction.DOWN, game);
+        } else if (dy == -1) {
+            move(nangorblast.core.Direction.UP, game);
+        }
     }
 }
