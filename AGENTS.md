@@ -100,9 +100,36 @@ src/nangorblast/
 
 ## Git workflow
 
-- `main` hanya berisi kode stabil. Release M2 dibuat dari `main`.
-- Kerja sehari-hari di `dev`. Tiap fitur dikerjakan di branch `feature/<nama>` (misalnya `feature/map`, `feature/bomb`), dan bonus di `bonus/<nama>`. Semua di-PR ke `dev`.
-- Format pesan commit: `[kode] pesan singkat`, misalnya `[F07] tambah BFS di GameMap`, `[B02] bomb kick dasar`, `[DOC] update README`, `[FIX] gate tidak menutup saat ada bomb`.
+- `main` hanya berisi kode stabil dan dokumen. Release M2 dibuat dari `main`.
+- `dev` adalah branch integrasi. Semua fitur di-PR ke `dev`, dan `dev` baru di-merge ke `main` saat rilis.
+- **Satu branch per fitur dari spek**, dibuat dari `dev` terbaru dan di-PR balik ke `dev`:
+
+| Fitur | Nama branch | PIC |
+|---|---|---|
+| F00 Inisialisasi Permainan | `F00-Inisialisasi` | Ahsan |
+| F01 Player | `F01-Player` | Ahsan |
+| F02 Bomb | `F02-Bomb` | Ahsan |
+| F03 Explosion | `F03-Explosion` | Rafeb |
+| F04 Block | `F04-Block` | Rafeb |
+| F05 Enemy | `F05-Enemy` | Rashid |
+| F06 Power-Up | `F06-PowerUp` | Rashid |
+| F07 Map | `F07-Map` | Rafa |
+| F08 Score | `F08-Score` | Rafa |
+| F09 Game Flow | `F09-GameFlow` | Rafa |
+| B01 GUI | `B01-GUI` | Rafa dan Rafeb |
+| B02 Bomb Kick | `B02-BombKick` | Ahsan |
+| B03 Map Maker | `B03-MapMaker` | Rafeb |
+| B04 Local Multiplayer | `B04-LocalMultiplayer` | Ahsan |
+| B05 Design Pattern | `B05-DesignPattern` | semua |
+
+- Perbaikan bug di `dev` pakai branch `FIX-<deskripsi-singkat>`, misalnya `FIX-gate-tidak-menutup`.
+- Aturan branch per fitur:
+  1. **Satu orang, satu branch aktif.** Selesaikan satu fitur, PR, merge ke `dev`, baru buka fitur berikutnya.
+  2. **PR kecil dan cepat.** Tidak perlu menunggu sempurna, asal `make build` sukses dan tidak merusak fitur lain.
+  3. **Selalu buat branch dari `dev` terbaru.** Kalau fitur butuh fitur lain (misalnya F02 butuh F01), tunggu yang dibutuhkan masuk `dev` dulu.
+  4. Branch boleh dihapus setelah di-merge.
+- Tujuannya sesuai Pedoman di spek: kalau satu fitur bermasalah, cukup revert merge-nya tanpa mengganggu fitur lain.
+- Format pesan commit: `[kode] pesan singkat`, misalnya `[F07] tambah BFS di GameMap`, `[B02] bomb kick dasar`, `[DOC] update README`, `[FIX] gate tidak menutup saat ada bomb`, `[SETUP] skeleton dan Makefile`.
 - PR ke `dev` wajib `make build` sukses dan dicek sekilas oleh satu anggota lain sebelum merge. Kalau mendesak, boleh merge sendiri asal dikabari di grup.
 - Sebelum mulai kerja, selalu `git pull` dari `dev` dulu.
 - Repo punya `.gitattributes` berisi `* text=auto` dan `Makefile text eol=lf` supaya line ending Windows tidak merusak Makefile.
@@ -265,7 +292,7 @@ Kontrol P1 ada di F02, kontrol P2 ada di bagian Bonus B04. Daftar tombol di How 
 
 ## Bonus (semua diambil)
 
-Aturan: bonus dikerjakan di branch `bonus/<nama>` dan baru dimulai setelah integrasi fitur wajib (Rabu 2 Desember) lolos. Bonus yang belum stabil pada Jumat jam 15.00 **tidak di-merge**.
+Aturan: bonus dikerjakan di branch masing-masing (lihat Git workflow) dan baru dimulai setelah integrasi fitur wajib (Rabu 2 Desember) lolos. Bonus yang belum stabil pada Jumat jam 15.00 **tidak di-merge**.
 
 | Bonus | PIC | Ringkasan implementasi |
 |---|---|---|
