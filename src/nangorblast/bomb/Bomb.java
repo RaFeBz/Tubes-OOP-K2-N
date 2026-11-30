@@ -29,7 +29,16 @@ public abstract class Bomb extends GameEntity {
     public abstract void update(double dt, Game game);
 
     /**
-     * Menandai bomb untuk meledak (karena fuse habis, chain, atau detonate).
+     * Menandai bomb supaya meledak, karena fuse habis, terkena ledakan lain, atau DETONATE.
+     * Aturan (F02, F03):
+     * - Bomb yang terkena explosion lain langsung meledak (chain).
+     * - Bomb yang sudah triggered tidak boleh dipicu ulang, supaya chain ledakan tidak macet.
+     * Kondisi gagal:
+     * - Bomb sudah triggered atau sudah meledak: tidak melakukan apa-apa.
+     * Contoh:
+     * - NormalBomb dengan sisa fuse 2.0 terkena explosion: isTriggered() jadi true.
+     * - trigger() dipanggil dua kali: pemanggilan kedua tidak berpengaruh.
+     * Dipakai oleh: subclass saat fuse habis, Game.explodeBomb (chain), Game.detonateRemote.
      */
     public void trigger() {
         // TODO
@@ -44,7 +53,18 @@ public abstract class Bomb extends GameEntity {
     }
 
     /**
-     * Membuat satu Explosion dari bomb ini. Satu bomb hanya menghasilkan satu Explosion.
+     * Mengubah bomb menjadi satu Explosion.
+     * Aturan (F02, F03, kontrak no. 11 dan 14):
+     * - Satu bomb hanya menghasilkan satu Explosion.
+     * - Explosion dibuat dengan new Explosion(this), jadi posisi, range, owner, dan BombType diambil dari bomb ini.
+     * - Setelah meledak, exploded menjadi true dan bomb tidak aktif lagi.
+     * - Method ini tidak mengirim event dan tidak mengembalikan kapasitas owner. Keduanya dilakukan Game.explodeBomb.
+     * Kondisi gagal:
+     * - Bomb sudah pernah meledak: return null.
+     * Contoh:
+     * - NormalBomb di (3,5) dengan range 2: menghasilkan Explosion di (3,5) range 2 tipe NORMAL.
+     * - explode() dipanggil kedua kali: null.
+     * Dipakai oleh: Game.explodeBomb.
      */
     public Explosion explode() {
         // TODO

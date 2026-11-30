@@ -29,7 +29,15 @@ public abstract class GameEntity {
     }
 
     /**
-     * Menandai entity tidak aktif supaya dibuang oleh EntityManager.
+     * Menandai entity tidak aktif supaya tidak di-update lagi dan nanti dibuang oleh EntityManager.
+     * Aturan:
+     * - Setelah dipanggil, isActive() bernilai false.
+     * Kondisi gagal:
+     * - Entity sudah tidak aktif: tidak melakukan apa-apa.
+     * Contoh:
+     * - Enemy yang health-nya 0 di-deactivate, lalu tidak muncul lagi di Game.getEnemies().
+     * - Explosion yang durasi 0,5 detiknya habis di-deactivate.
+     * Dipakai oleh: Block.destroy, Enemy.takeDamage, Explosion.update, PowerUp saat diambil.
      */
     public void deactivate() {
         // TODO

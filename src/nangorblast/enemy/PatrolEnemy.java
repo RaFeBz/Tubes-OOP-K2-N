@@ -14,6 +14,19 @@ public class PatrolEnemy extends NormalEnemy {
         super(pos, path);
     }
 
+    /**
+     * Memperbarui Patrol Enemy setiap siklus. dt dalam detik.
+     * Aturan (F05):
+     * - Patrol Enemy terus mengikuti jalur patrol, tidak pernah mengejar player.
+     * - moveCooldown berkurang sebesar dt. Enemy hanya melangkah kalau moveCooldown <= 0 (kontrak no. 14).
+     * - Berhenti saat game PAUSED (kontrak no. 3), karena update tidak dipanggil.
+     * Kondisi gagal:
+     * - Enemy sudah tidak aktif: tidak melakukan apa-apa.
+     * Contoh:
+     * - Player lewat di samping Patrol Enemy: enemy tetap di jalurnya.
+     * - update(0.5) dua kali dengan SPEED 2.0: enemy melangkah dua tile di jalurnya.
+     * Dipakai oleh: GameEngine (enemy-loop).
+     */
     @Override
     public void update(double dt, Game game) {
         // TODO

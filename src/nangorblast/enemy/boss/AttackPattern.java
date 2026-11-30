@@ -12,14 +12,15 @@ import nangorblast.entity.Player;
 public interface AttackPattern {
 
     /**
-     * Tile yang ditandai '!' saat WARNING. Dihitung sekali saat warning dimulai.
+     * Tile yang diserang. Dipanggil sekali saat WARNING dimulai, lalu dikunci di boss.lockedTiles dan tampil '!'.
      */
-    List<Position> getWarningTiles(BossEnemy boss, Player target);
+    List<Position> getWarningTiles(BossEnemy boss, Player target, Game game);
 
     /**
-     * Menjalankan serangan selama fase ACTIVE.
+     * Dipanggil berulang selama ACTIVE. Player di boss.getLockedTiles() dikenai
+     * game.damagePlayer(p, boss.getCurrentActivation()).
      */
-    void execute(Game game);
+    void execute(BossEnemy boss, Game game, double dt);
 
     /**
      * Lama fase ACTIVE dalam detik, bergantung fase boss (1 atau 2).

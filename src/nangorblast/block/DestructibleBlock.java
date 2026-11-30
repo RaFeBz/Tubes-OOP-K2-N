@@ -19,6 +19,17 @@ public class DestructibleBlock extends Block {
         this.hiddenPowerUp = hidden;
     }
 
+    /**
+     * Menentukan apakah block ini hancur oleh bomb jenis tertentu.
+     * Aturan (F03):
+     * - Destructible Block hancur oleh semua jenis bomb (Normal, Pumped, Remote).
+     * Kondisi gagal:
+     * - Tidak ada. Selalu return true.
+     * Contoh:
+     * - isDestructible(NORMAL): true.
+     * - isDestructible(REMOTE): true.
+     * Dipakai oleh: Explosion.spread.
+     */
     @Override
     public boolean isDestructible(BombType bomb) {
         // TODO
@@ -26,7 +37,19 @@ public class DestructibleBlock extends Block {
     }
 
     /**
-     * Power-up yang muncul saat block hancur, atau null kalau tidak ada.
+     * Menentukan power-up yang muncul saat block ini hancur.
+     * Aturan (F04):
+     * - Kalau block di-set lewat [hidden_powerup], selalu memunculkan power-up yang ditentukan itu.
+     * - Kalau tidak, ada peluang POWERUP_DROP_CHANCE (30%) memunculkan satu power-up acak dari 5 jenis
+     *   PowerUpType, dengan peluang tiap jenis sama.
+     * - Power-up muncul di posisi block ini.
+     * - Method ini tidak mengirim event. Game.destroyBlock yang mengirim POWERUP_SPAWNED (kontrak no. 14).
+     * Kondisi gagal:
+     * - Tidak ada hidden power-up dan undian 30% gagal: return null.
+     * Contoh:
+     * - Block (9,1) dengan hidden REMOTE_DETONATOR: selalu menghasilkan power-up REMOTE_DETONATOR di (9,1).
+     * - Block tanpa hidden power-up: sekitar 3 dari 10 kali menghasilkan power-up acak, sisanya null.
+     * Dipakai oleh: Game.destroyBlock.
      */
     public PowerUp spawnPowerUp() {
         // TODO
