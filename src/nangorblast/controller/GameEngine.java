@@ -5,6 +5,7 @@ import nangorblast.core.GameLogger;
 import nangorblast.core.GameState;
 import nangorblast.input.InputCommand;
 import nangorblast.input.InputHandler;
+import nangorblast.input.PlayerAction;
 import nangorblast.view.GameView;
 
 /**
@@ -27,6 +28,8 @@ public class GameEngine {
     // Satu-satunya objek lock bersama untuk semua perubahan state game (pola MsLunch, materi 13-3).
     private final Object lock = new Object();
     private boolean running;
+    // Menu pause cukup ditampilkan sekali per pause. Direset saat permainan berjalan lagi. Diakses di dalam lock.
+    private boolean pauseMenuShown;
     private Thread inputLoop;
     private Thread enemyLoop;
     private Thread bombMapLoop;
@@ -37,6 +40,7 @@ public class GameEngine {
         this.view = view;
         this.input = input;
         this.running = false;
+        this.pauseMenuShown = false;
     }
 
     /**
@@ -110,7 +114,11 @@ public class GameEngine {
      * - Timer 120.0 saat pause, 10 detik kemudian resume: timer masih 120.0.
      */
     public void pause() {
-        // TODO
+        synchronized (lock) {
+            if (game.getGameState() == GameState.PLAYING) {
+                game.setGameState(GameState.PAUSED);
+            }
+        }
     }
 
     /**
@@ -123,7 +131,29 @@ public class GameEngine {
      * - Bomb dengan sisa fuse 1.0 saat pause: setelah resume, sisa fuse tetap 1.0.
      */
     public void resume() {
-        // TODO
+        synchronized (lock) {
+            if (game.getGameState() == GameState.PAUSED) {
+                game.setGameState(GameState.PLAYING);
+                pauseMenuShown = false;
+            }
+        }
+    }
+
+    /**
+     * Mengulang permainan dari awal tanpa mematikan thread (pilihan restart di menu pause).
+     * Aturan (F09):
+     * - Di dalam synchronized (lock), panggil game.restart() lalu ubah gameState menjadi PLAYING.
+     * Kondisi gagal:
+     * - Tidak ada.
+     * Contoh:
+     * - Restart saat timer 120.0: setelah Game.restart selesai diisi, timer kembali 300.0 dan game berjalan lagi.
+     */
+    public void restart() {
+        synchronized (lock) {
+            game.restart();
+            game.setGameState(GameState.PLAYING);
+            pauseMenuShown = false;
+        }
     }
 
     public Game getGame() {
@@ -166,12 +196,16 @@ public class GameEngine {
      * Loop input: membaca tombol, lalu menjalankan perintahnya di dalam lock.
      * Aturan (kontrak no. 3 dan 15):
      * - Ulangi selama thread belum di-interrupt.
+     * - Tombol hanya dibaca saat gameState PLAYING. Saat PAUSED, WIN, atau LOSE, tombol dibaca GameController
+     *   (menu pause dan layar hasil), jadi dua thread tidak berebut tombol yang sama.
      * - Baca input.nextAction() di luar lock, karena membaca tombol bisa menunggu.
-     * - Kalau ada perintah, jalankan game.handleCommand(cmd) di dalam synchronized (lock).
+     * - PAUSE memanggil pause() milik engine (F09). NONE tidak diteruskan. Aksi lain dijalankan lewat
+     *   game.handleCommand(cmd) di dalam synchronized (lock).
      * - Thread.sleep(LOOP_INTERVAL_MILLIS) di luar lock. InterruptedException berarti loop berakhir.
      * Kondisi gagal:
-     * - nextAction() mengembalikan null atau NONE: tidak ada yang dijalankan di siklus itu.
+     * - nextAction() mengembalikan null: tidak ada yang dijalankan di siklus itu.
      * - Semua tombol yang sudah tersedia diproses dalam satu siklus, supaya tombol yang ditahan tidak menumpuk.
+     *   Pembacaan berhenti begitu gameState bukan PLAYING lagi (misalnya setelah PAUSE).
      * Contoh:
      * - Pemain menekan D: InputCommand(0, MOVE_RIGHT) diteruskan ke game.handleCommand.
      */
@@ -180,17 +214,52 @@ public class GameEngine {
         @Override
         public void run() {
             while (!Thread.currentThread().isInterrupted()) {
-                InputCommand cmd = input.nextAction();
-                while (cmd != null) {
-                    synchronized (lock) {
-                        game.handleCommand(cmd);
-                    }
-                    cmd = input.nextAction();
+                if (isPlaying()) {
+                    processPendingInput();
                 }
                 if (!sleepOneTick()) {
                     return;
                 }
             }
+        }
+
+        /**
+         * Menjalankan semua tombol yang sudah tersedia, sampai habis atau sampai gameState bukan PLAYING.
+         */
+        private void processPendingInput() {
+            InputCommand cmd = input.nextAction();
+            while (cmd != null) {
+                if (!executeCommand(cmd)) {
+                    return;
+                }
+                cmd = input.nextAction();
+            }
+        }
+
+        /**
+         * Menjalankan satu perintah. Mengembalikan true kalau gameState masih PLAYING sesudahnya.
+         * PAUSE adalah bagian alur game (F09), jadi ditangani engine sendiri. NONE (tombol tidak dikenal)
+         * diabaikan. Aksi lain diteruskan ke game.handleCommand.
+         */
+        private boolean executeCommand(InputCommand cmd) {
+            PlayerAction action = cmd.getAction();
+            if (action == PlayerAction.PAUSE) {
+                pause();
+                return false;
+            }
+            if (action == PlayerAction.NONE) {
+                return true;
+            }
+            synchronized (lock) {
+                game.handleCommand(cmd);
+                return game.getGameState() == GameState.PLAYING;
+            }
+        }
+    }
+
+    private boolean isPlaying() {
+        synchronized (lock) {
+            return game.getGameState() == GameState.PLAYING;
         }
     }
 
@@ -262,14 +331,19 @@ public class GameEngine {
     }
 
     /**
-     * Loop render: menampilkan map dan HUD.
-     * Aturan (kontrak no. 3):
+     * Loop render: menampilkan map dan HUD, serta menu pause.
+     * Aturan (kontrak no. 3, F09):
      * - Ulangi selama thread belum di-interrupt.
-     * - Di dalam synchronized (lock): frame = view.buildFrame(game).
+     * - Di dalam synchronized (lock): baca gameState dan frame = view.buildFrame(game).
      * - Di luar lock: view.showFrame(frame). Mencetak bisa lambat, jadi tidak boleh menahan lock.
+     * - Saat PLAYING, frame ditampilkan setiap siklus.
+     * - Saat PAUSED, frame terakhir dan view.showPauseMenu() ditampilkan sekali saja, supaya menu pause tidak
+     *   tertimpa frame berikutnya. Menu pause dicetak thread ini (bukan GameController) karena selama engine
+     *   hidup hanya thread ini yang mencetak, jadi urutan cetaknya pasti.
+     * - Saat WIN atau LOSE, tidak mencetak apa pun. GameController menghentikan engine lalu menampilkan hasil.
      * - Thread.sleep(LOOP_INTERVAL_MILLIS) di luar lock. InterruptedException berarti loop berakhir.
      * Kondisi gagal:
-     * - Tidak ada. Saat PAUSED, frame tetap dibangun dan ditampilkan tapi isinya tidak berubah.
+     * - Tidak ada.
      * Contoh:
      * - Sekitar 20 kali per detik, map dan HUD (nyawa, score, timer, jenis bomb) digambar ulang.
      */
@@ -279,10 +353,22 @@ public class GameEngine {
         public void run() {
             while (!Thread.currentThread().isInterrupted()) {
                 String frame;
+                boolean playing;
+                boolean showPauseMenu = false;
                 synchronized (lock) {
                     frame = view.buildFrame(game);
+                    playing = game.getGameState() == GameState.PLAYING;
+                    if (game.getGameState() == GameState.PAUSED && !pauseMenuShown) {
+                        pauseMenuShown = true;
+                        showPauseMenu = true;
+                    }
                 }
-                view.showFrame(frame);
+                if (playing || showPauseMenu) {
+                    view.showFrame(frame);
+                }
+                if (showPauseMenu) {
+                    view.showPauseMenu();
+                }
                 if (!sleepOneTick()) {
                     return;
                 }

@@ -14,6 +14,7 @@ import nangorblast.bomb.NormalBomb;
 import nangorblast.bomb.PumpedBomb;
 import nangorblast.bomb.RemoteBomb;
 import nangorblast.core.Game;
+import nangorblast.core.GameState;
 import nangorblast.core.Position;
 import nangorblast.enemy.Enemy;
 import nangorblast.enemy.NormalEnemy;
@@ -68,14 +69,43 @@ public class CliView implements GameView {
         symbols.put(BossEnemy.class, BOSS_SYMBOL);
     }
 
+    /**
+     * Membersihkan layar lalu menampilkan menu utama. Nomor pilihan sama dengan yang dibaca GameController.
+     */
     @Override
     public void showMenu() {
-        // TODO
+        StringBuilder sb = new StringBuilder();
+        sb.append(CLEAR_SCREEN);
+        sb.append("=== NANGOR BLAST: Blue Resort ===\n\n");
+        sb.append("1. Start Game\n");
+        sb.append("2. Start Co-op\n");
+        sb.append("3. Map Maker\n");
+        sb.append("4. How to Play\n");
+        sb.append("0. Exit\n\n");
+        sb.append("Pilih menu (0-4): ");
+        print(sb.toString());
     }
 
+    /**
+     * Membersihkan layar lalu menampilkan tujuan game dan daftar kontrol P1, P2, pause, dan menu pause.
+     */
     @Override
     public void showHowToPlay() {
-        // TODO
+        StringBuilder sb = new StringBuilder();
+        sb.append(CLEAR_SCREEN);
+        sb.append("=== HOW TO PLAY ===\n\n");
+        sb.append("Tujuan: kalahkan 5 Normal Enemy dan boss Leviathan, lalu capai pintu keluar (X)\n");
+        sb.append("sebelum timer 300 detik habis.\n\n");
+        sb.append("Kontrol P1: W A S D gerak, B pasang bomb, R pilih Normal, E pilih Pumped,\n");
+        sb.append("            T pilih Remote, Q ledakkan Remote Bomb\n");
+        sb.append("Kontrol P2: I J K L gerak, N pasang bomb, U pilih Normal, O pilih Pumped,\n");
+        sb.append("            Y pilih Remote, P ledakkan Remote Bomb\n");
+        sb.append("Menu utama: 1 Start Game, 2 Start Co-op, 3 Map Maker, 4 How to Play, 0 Exit\n");
+        sb.append("Saat main : Esc atau X untuk pause\n");
+        sb.append("Saat pause: 1 lanjut, 2 restart, 3 kembali ke menu\n");
+        sb.append("WIN/LOSE  : 1 main lagi, 2 kembali ke menu\n\n");
+        sb.append("Tekan tombol apa saja untuk kembali ke menu.");
+        print(sb.toString());
     }
 
     /**
@@ -103,23 +133,61 @@ public class CliView implements GameView {
         if (frame == null) {
             return;
         }
-        terminal.writer().print(CLEAR_SCREEN + frame);
-        terminal.flush();
+        print(CLEAR_SCREEN + frame);
     }
 
+    /**
+     * Menampilkan pilihan pause di bawah frame terakhir, tanpa membersihkan layar.
+     */
     @Override
     public void showPauseMenu() {
-        // TODO
+        StringBuilder sb = new StringBuilder();
+        sb.append("\n=== PAUSE ===\n");
+        sb.append("1. Lanjut\n");
+        sb.append("2. Restart\n");
+        sb.append("3. Kembali ke menu\n");
+        sb.append("Pilih (1-3): ");
+        print(sb.toString());
     }
 
+    /**
+     * Mencetak pesan error di baris baru, tanpa membersihkan layar, supaya menu di atasnya tetap terlihat.
+     */
     @Override
     public void showError(String message) {
-        // TODO
+        print("\n[!] " + message + "\n");
     }
 
+    /**
+     * Membersihkan layar, menampilkan map terakhir, hasil WIN atau LOSE, score akhir, dan pilihan berikutnya.
+     */
     @Override
     public void showGameOver(Game game) {
-        // TODO
+        if (game == null) {
+            return;
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append(CLEAR_SCREEN);
+        sb.append(buildFrame(game));
+        sb.append('\n');
+        if (game.getGameState() == GameState.WIN) {
+            sb.append("=== MENANG! Deeper berhasil keluar dari Blue Resort. ===\n");
+        } else {
+            sb.append("=== KALAH! ===\n");
+        }
+        sb.append("Score akhir: ").append(game.getScore()).append("\n\n");
+        sb.append("1. Main lagi\n");
+        sb.append("2. Kembali ke menu\n");
+        sb.append("Pilih (1-2): ");
+        print(sb.toString());
+    }
+
+    /**
+     * Mencetak teks ke terminal lalu flush supaya langsung terlihat.
+     */
+    private void print(String text) {
+        terminal.writer().print(text);
+        terminal.flush();
     }
 
     /**

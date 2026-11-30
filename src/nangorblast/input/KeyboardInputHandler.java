@@ -37,7 +37,8 @@ public class KeyboardInputHandler implements InputHandler {
 
     /**
      * Membaca satu tombol (menunggu paling lama READ_TIMEOUT_MILLIS) lalu menerjemahkannya.
-     * Mengembalikan null kalau tidak ada tombol, tombolnya tidak dikenal, atau yang ditekan tombol panah.
+     * Mengembalikan null kalau tidak ada tombol. Tombol yang tidak dikenal, termasuk tombol panah, menjadi
+     * command NONE supaya menu bisa memunculkan pesan error (F09).
      */
     @Override
     public InputCommand nextAction() {
@@ -46,7 +47,7 @@ public class KeyboardInputHandler implements InputHandler {
         try {
             key = reader.read(READ_TIMEOUT_MILLIS);
             if (key == ESCAPE && skipEscapeSequence(reader)) {
-                return null;
+                return command(InputCommand.PLAYER_ONE, PlayerAction.NONE);
             }
         } catch (IOException e) {
             GameLogger.getInstance().error("Gagal membaca tombol", e);
@@ -81,7 +82,7 @@ public class KeyboardInputHandler implements InputHandler {
 
     private void logKey(int key, InputCommand cmd) {
         String keyText = key == ESCAPE ? "Esc" : "'" + (char) key + "'";
-        if (cmd == null) {
+        if (cmd.getAction() == PlayerAction.NONE) {
             GameLogger.getInstance().info("Tombol " + keyText + " tidak dikenal");
         } else {
             GameLogger.getInstance().info("Tombol " + keyText + " -> P" + (cmd.getPlayerIndex() + 1) + " " + cmd.getAction());
@@ -97,7 +98,8 @@ public class KeyboardInputHandler implements InputHandler {
 
     /**
      * Menerjemahkan kode tombol menjadi InputCommand sesuai tabel tombol di AGENTS.md (F02, F09, B04).
-     * Huruf besar dan kecil diperlakukan sama. Tombol yang tidak dikenal menghasilkan null.
+     * Huruf besar dan kecil diperlakukan sama. Tombol yang tidak dikenal menghasilkan command NONE,
+     * sedangkan key negatif (tidak ada tombol) menghasilkan null (kontrak no. 13).
      */
     static InputCommand translate(int key) {
         if (key == ESCAPE) {
@@ -160,7 +162,7 @@ public class KeyboardInputHandler implements InputHandler {
             case '4':
                 return command(InputCommand.PLAYER_ONE, PlayerAction.MENU_4);
             default:
-                return null;
+                return command(InputCommand.PLAYER_ONE, PlayerAction.NONE);
         }
     }
 
