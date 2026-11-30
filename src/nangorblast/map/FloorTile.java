@@ -13,7 +13,6 @@ public class FloorTile extends Tile {
 
     @Override
     public boolean isWalkable() {
-        // TODO
         return true;
     }
 }
