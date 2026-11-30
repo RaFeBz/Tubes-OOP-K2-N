@@ -20,4 +20,9 @@ public class WaterTile extends Tile {
     public double speedModifier() {
         return SPEED_FACTOR;
     }
+
+    @Override
+    public char getSymbol() {
+        return MapLoader.WATER;
+    }
 }

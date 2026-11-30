@@ -72,6 +72,17 @@ public class GateTile extends Tile {
         return state == GateState.CLOSED;
     }
 
+    /**
+     * 'G' untuk Gate CLOSED dan 'g' untuk Gate OPEN, sama seperti legenda file map.
+     */
+    @Override
+    public char getSymbol() {
+        if (state == GateState.OPEN) {
+            return MapLoader.GATE_OPEN;
+        }
+        return MapLoader.GATE_CLOSED;
+    }
+
     public GateState getState() {
         return state;
     }
