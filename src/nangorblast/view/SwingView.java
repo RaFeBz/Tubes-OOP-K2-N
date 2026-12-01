@@ -135,10 +135,13 @@ public class SwingView implements GameView {
     }
 
     /**
-     * Menutup window. Dipanggil Main saat program selesai. Setelah semua window ditutup, thread Swing ikut
-     * berhenti dan program bisa keluar.
+     * Menghentikan timer animasi lalu menutup window. Dipanggil Main saat program selesai. Setelah semua window
+     * ditutup dan tidak ada timer yang berjalan, thread Swing ikut berhenti dan program bisa keluar.
      */
     public void close() {
-        SwingUtilities.invokeLater(() -> window.dispose());
+        SwingUtilities.invokeLater(() -> {
+            panel.stopAnimation();
+            window.dispose();
+        });
     }
 }
