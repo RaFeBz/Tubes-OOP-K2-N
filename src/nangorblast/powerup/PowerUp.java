@@ -10,10 +10,15 @@ import nangorblast.entity.Player;
  */
 public class PowerUp extends GameEntity {
 
+    private static final int STAT_INCREASE = 1;
+
     private final PowerUpType type;
 
     public PowerUp(Position pos, PowerUpType type) {
         super(pos);
+        if (pos == null || type == null) {
+            throw new IllegalArgumentException("Posisi dan jenis power-up tidak boleh null.");
+        }
         this.type = type;
     }
 
@@ -43,7 +48,31 @@ public class PowerUp extends GameEntity {
      * Dipakai oleh: Game.movePlayer saat player masuk ke tile power-up.
      */
     public void applyTo(Player p) {
-        // TODO
+        if (p == null || !isActive()) {
+            return;
+        }
+
+        switch (type) {
+            case BOMB_UP:
+                p.setBombCapacity(p.getBombCapacity() + STAT_INCREASE);
+                break;
+            case FIRE_UP:
+                p.setBlastRange(p.getBlastRange() + STAT_INCREASE);
+                break;
+            case SPEED_UP:
+                p.setSpeed(p.getSpeed() + Player.SPEED_UP_STEP);
+                break;
+            case REMOTE_DETONATOR:
+                p.setRemoteUnlocked(true);
+                break;
+            case HEART:
+                p.setLives(p.getLives() + STAT_INCREASE);
+                break;
+            default:
+                throw new IllegalStateException("Jenis power-up tidak dikenal: " + type);
+        }
+
+        deactivate();
     }
 
     /**
@@ -60,6 +89,5 @@ public class PowerUp extends GameEntity {
      */
     @Override
     public void update(double dt, Game game) {
-        // TODO
     }
 }
