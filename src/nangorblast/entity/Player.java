@@ -70,7 +70,11 @@ public class Player extends GameEntity {
      * Dipakai oleh: Game.movePlayer.
      */
     public void move(Direction d) {
-        // TODO
+        if (!isAlive() || d == null) {
+            return;
+        }
+        direction = d;
+        position = position.move(d);
     }
 
     /**
@@ -89,7 +93,15 @@ public class Player extends GameEntity {
      */
     @Override
     public void update(double dt, Game game) {
-        // TODO: kurangi moveCooldown dan invulnerableTimer
+        // Jeda langkah tidak perlu turun di bawah 0.
+        moveCooldown = Math.max(0.0, moveCooldown - dt);
+        if (invulnerable) {
+            invulnerableTimer -= dt;
+            if (invulnerableTimer <= 0.0) {
+                invulnerableTimer = 0.0;
+                invulnerable = false;
+            }
+        }
     }
 
     /**
@@ -113,8 +125,15 @@ public class Player extends GameEntity {
      * Dipakai oleh: Game.damagePlayer.
      */
     public boolean takeDamage(Object source) {
-        // TODO
-        return false;
+        if (source == null || invulnerable || lives <= 0) {
+            return false;
+        }
+        // Set.add mengembalikan false kalau source sudah pernah dicatat, jadi damage ganda tertolak.
+        if (!damagedBy.add(source)) {
+            return false;
+        }
+        lives--;
+        return true;
     }
 
     /**
@@ -132,7 +151,7 @@ public class Player extends GameEntity {
      * Dipakai oleh: Game.respawnPlayer.
      */
     public void clearDamageSources() {
-        // TODO
+        damagedBy.clear();
     }
 
     /**
@@ -149,7 +168,13 @@ public class Player extends GameEntity {
      * Dipakai oleh: Game.respawnPlayer.
      */
     public void respawn(Position spawn) {
-        // TODO
+        if (spawn == null) {
+            return;
+        }
+        position = spawn;
+        invulnerable = true;
+        invulnerableTimer = INVULNERABLE_DURATION;
+        moveCooldown = 0.0;
     }
 
     /**
@@ -166,8 +191,7 @@ public class Player extends GameEntity {
      * Dipakai oleh: Game.placeBomb.
      */
     public boolean canPlaceBomb() {
-        // TODO
-        return false;
+        return isAlive() && activeBombs < bombCapacity;
     }
 
     /**
@@ -181,7 +205,7 @@ public class Player extends GameEntity {
      * Dipakai oleh: Game.placeBomb.
      */
     public void onBombPlaced() {
-        // TODO
+        activeBombs++;
     }
 
     /**
@@ -195,7 +219,9 @@ public class Player extends GameEntity {
      * Dipakai oleh: Game.explodeBomb.
      */
     public void onBombExploded() {
-        // TODO
+        if (activeBombs > 0) {
+            activeBombs--;
+        }
     }
 
     /**
@@ -210,8 +236,7 @@ public class Player extends GameEntity {
      * Dipakai oleh: Game.getNearestAlivePlayer, Game.isLose, Game.isWin.
      */
     public boolean isAlive() {
-        // TODO
-        return false;
+        return lives > 0;
     }
 
     /**
@@ -226,7 +251,7 @@ public class Player extends GameEntity {
      * Dipakai oleh: PowerUp.applyTo (HEART).
      */
     public void setLives(int lives) {
-        // TODO
+        this.lives = Math.min(lives, MAX_LIVES);
     }
 
     /**
@@ -241,7 +266,7 @@ public class Player extends GameEntity {
      * Dipakai oleh: PowerUp.applyTo (BOMB_UP).
      */
     public void setBombCapacity(int bombCapacity) {
-        // TODO
+        this.bombCapacity = Math.min(bombCapacity, MAX_BOMB_CAPACITY);
     }
 
     /**
@@ -256,7 +281,7 @@ public class Player extends GameEntity {
      * Dipakai oleh: PowerUp.applyTo (FIRE_UP).
      */
     public void setBlastRange(int blastRange) {
-        // TODO
+        this.blastRange = Math.min(blastRange, MAX_BLAST_RANGE);
     }
 
     /**
@@ -272,7 +297,7 @@ public class Player extends GameEntity {
      * Dipakai oleh: PowerUp.applyTo (SPEED_UP).
      */
     public void setSpeed(double speed) {
-        // TODO
+        this.speed = Math.min(speed, MAX_SPEED);
     }
 
     public void setRemoteUnlocked(boolean remoteUnlocked) {
@@ -285,6 +310,16 @@ public class Player extends GameEntity {
 
     public Direction getDirection() {
         return direction;
+    }
+
+    /**
+     * Mengubah arah hadap tanpa melangkah. Dipakai Game.movePlayer saat langkahnya ditolak, karena arah hadap
+     * tetap harus berubah. d null diabaikan.
+     */
+    public void setDirection(Direction d) {
+        if (d != null) {
+            this.direction = d;
+        }
     }
 
     public int getLives() {
