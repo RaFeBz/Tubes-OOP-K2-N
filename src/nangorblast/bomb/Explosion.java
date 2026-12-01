@@ -82,7 +82,7 @@ public class Explosion extends GameEntity {
             duration -= dt;
             if (duration <= 0) {
                 duration = 0;
-                setActive(false);
+                deactivate();
             }
         }
     }
@@ -100,7 +100,7 @@ public class Explosion extends GameEntity {
     // Normal Enemy di area ledakan kena 1 damage. Salinan list dipakai karena
     // damageEnemy bisa menghapus enemy yang mati dari list asli.
     private void damageEnemiesInArea(Game game) {
-        BossEnemy boss = game.getBoss();
+        BossEnemy boss = findBoss(game);
         List<Enemy> enemies = new ArrayList<>(game.getEnemies());
         for (Enemy e : enemies) {
             if (e == boss) {
@@ -115,7 +115,7 @@ public class Explosion extends GameEntity {
     // Boss hanya dikenai damage sekali per explosion (boss tidak punya damagedBy).
     // Boss yang sedang tidak vulnerable tidak terpengaruh, itu urusan BossEnemy.takeDamage.
     private void damageBossInArea(Game game) {
-        BossEnemy boss = game.getBoss();
+        BossEnemy boss = findBoss(game);
         if (boss == null || bossDamaged || !boss.isActive()) {
             return;
         }
@@ -123,6 +123,21 @@ public class Explosion extends GameEntity {
             game.damageEnemy(boss, source.getBossDamage());
             bossDamaged = true;
         }
+    }
+
+    // Mencari boss di daftar enemy game. Mengembalikan null kalau tidak ada boss
+    // atau daftar enemy-nya null. Game belum punya getBoss(), jadi dicari di sini.
+    private BossEnemy findBoss(Game game) {
+        List<Enemy> enemies = game.getEnemies();
+        if (enemies == null) {
+            return null;
+        }
+        for (Enemy e : enemies) {
+            if (e instanceof BossEnemy) {
+                return (BossEnemy) e;
+            }
+        }
+        return null;
     }
 
     /**
