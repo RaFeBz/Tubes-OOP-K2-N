@@ -4,11 +4,17 @@ import java.util.ArrayList;
 import java.util.List;
 
 import nangorblast.block.Block;
+import nangorblast.core.Direction;
 import nangorblast.core.Game;
 import nangorblast.core.Position;
 import nangorblast.entity.GameEntity;
 import nangorblast.entity.Player;
+import nangorblast.enemy.Enemy;
+import nangorblast.enemy.boss.BossEnemy;
 import nangorblast.map.GameMap;
+import nangorblast.map.GateState;
+import nangorblast.map.GateTile;
+import nangorblast.map.Tile;
 
 /**
  * Area ledakan dari satu bomb, bertahan 0,5 detik dan menyebar ke 4 arah sejauh blastRange bomb itu.
@@ -21,13 +27,23 @@ public class Explosion extends GameEntity {
     private double duration;
     private final List<Position> affectedTiles;
     private final List<Block> hitBlocks;
+    private boolean bossDamaged;
 
     public Explosion(Bomb source) {
-        super(source.getPosition());
+        super(checkSource(source).getPosition());
         this.source = source;
+        this.bossDamaged = false;
         this.duration = DURATION;
         this.affectedTiles = new ArrayList<>();
         this.hitBlocks = new ArrayList<>();
+    }
+
+    // Dipakai di super(...) supaya null dilempar sebagai IllegalArgumentException
+    private static Bomb checkSource(Bomb source) {
+        if (source == null) {
+            throw new IllegalArgumentException("Bomb sumber Explosion tidak boleh null");
+        }
+        return source;
     }
 
     /**
@@ -52,7 +68,76 @@ public class Explosion extends GameEntity {
      */
     @Override
     public void update(double dt, Game game) {
-        // TODO
+        if (!isActive() || game == null) {
+            return;
+        }
+
+        // Damage diberikan dulu, baru durasi dikurangi.
+        // Dengan begitu pemain yang ada di area saat ledakan muncul langsung kena.
+        damagePlayersInArea(game);
+        damageEnemiesInArea(game);
+        damageBossInArea(game);
+
+        if (dt > 0) {
+            duration -= dt;
+            if (duration <= 0) {
+                duration = 0;
+                deactivate();
+            }
+        }
+    }
+
+    // Player di area ledakan kena damage. Player.takeDamage mencegah damage ganda dari explosion yang sama.
+    private void damagePlayersInArea(Game game) {
+        List<Player> players = new ArrayList<>(game.getPlayers());
+        for (Player p : players) {
+            if (p.isActive() && covers(p.getPosition())) {
+                game.damagePlayer(p, this);
+            }
+        }
+    }
+
+    // Normal Enemy di area ledakan kena 1 damage. Salinan list dipakai karena
+    // damageEnemy bisa menghapus enemy yang mati dari list asli.
+    private void damageEnemiesInArea(Game game) {
+        BossEnemy boss = findBoss(game);
+        List<Enemy> enemies = new ArrayList<>(game.getEnemies());
+        for (Enemy e : enemies) {
+            if (e == boss) {
+                continue; // boss ditangani terpisah
+            }
+            if (e.isActive() && covers(e.getPosition())) {
+                game.damageEnemy(e, 1);
+            }
+        }
+    }
+
+    // Boss hanya dikenai damage sekali per explosion (boss tidak punya damagedBy).
+    // Boss yang sedang tidak vulnerable tidak terpengaruh, itu urusan BossEnemy.takeDamage.
+    private void damageBossInArea(Game game) {
+        BossEnemy boss = findBoss(game);
+        if (boss == null || bossDamaged || !boss.isActive()) {
+            return;
+        }
+        if (covers(boss.getPosition())) {
+            game.damageEnemy(boss, source.getBossDamage());
+            bossDamaged = true;
+        }
+    }
+
+    // Mencari boss di daftar enemy game. Mengembalikan null kalau tidak ada boss
+    // atau daftar enemy-nya null. Game belum punya getBoss(), jadi dicari di sini.
+    private BossEnemy findBoss(Game game) {
+        List<Enemy> enemies = game.getEnemies();
+        if (enemies == null) {
+            return null;
+        }
+        for (Enemy e : enemies) {
+            if (e instanceof BossEnemy) {
+                return (BossEnemy) e;
+            }
+        }
+        return null;
     }
 
     /**
@@ -80,7 +165,76 @@ public class Explosion extends GameEntity {
      * Dipakai oleh: Game.explodeBomb.
      */
     public void spread(GameMap map, List<Block> blocks) {
-        // TODO
+        affectedTiles.clear();
+        hitBlocks.clear();
+
+        // Tile pusat selalu terkena
+        affectedTiles.add(getPosition());
+        if (map == null || blocks == null) {
+            return;
+        }
+
+        for (Direction direction : Direction.values()) {
+            // Hanya 4 arah lurus (atas, bawah, kiri, kanan)
+            boolean straight = (direction.getDx() == 0) != (direction.getDy() == 0);
+            if (straight) {
+                spreadInDirection(map, blocks, direction);
+            }
+        }
+    }
+
+    // Menyebar ke satu arah sampai blastRange atau sampai terhalang
+    private void spreadInDirection(GameMap map, List<Block> blocks, Direction direction) {
+        Position center = getPosition();
+        int range = source.getBlastRange();
+        for (int step = 1; step <= range; step++) {
+            int x = center.getX() + direction.getDx() * step;
+            int y = center.getY() + direction.getDy() * step;
+            Position current = new Position(x, y);
+
+            if (!map.isInside(current)) {
+                return;
+            }
+
+            // Semua jenis block menghentikan penyebaran dan tile-nya tidak ikut area.
+            // Block hanya masuk hitBlocks kalau bisa hancur oleh jenis bomb ini.
+            Block block = findActiveBlockAt(blocks, current);
+            if (block != null) {
+                if (block.isDestructible(source.getType())) {
+                    hitBlocks.add(block);
+                }
+                return;
+            }
+
+            if (blocksSpread(map.getTile(current))) {
+                return;
+            }
+
+            affectedTiles.add(current);
+        }
+    }
+
+    // Mencari block aktif di posisi tertentu, null kalau tidak ada
+    private Block findActiveBlockAt(List<Block> blocks, Position position) {
+        for (Block block : blocks) {
+            if (block.isActive() && block.getPosition().equals(position)) {
+                return block;
+            }
+        }
+        return null;
+    }
+
+    // Tile yang menghentikan ledakan: hanya Gate CLOSED.
+    // Kalau nanti ada tile lain yang menghalangi, cukup ubah method ini.
+    private boolean blocksSpread(Tile tile) {
+        if (tile == null) {
+            return true;
+        }
+        if (tile instanceof GateTile) {
+            GateTile gate = (GateTile) tile;
+            return gate.getState() == GateState.CLOSED;
+        }
+        return false;
     }
 
     /**
@@ -94,7 +248,14 @@ public class Explosion extends GameEntity {
      * Dipakai oleh: Game.explodeBomb, CliView atau SwingView untuk menggambar simbol '*'.
      */
     public boolean covers(Position pos) {
-        // TODO
+        if (pos == null) {
+            return false;
+        }
+        for (Position tile : affectedTiles) {
+            if (tile.equals(pos)) {
+                return true;
+            }
+        }
         return false;
     }
 
