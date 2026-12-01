@@ -97,7 +97,8 @@ public class KeyboardInputHandler implements InputHandler {
     }
 
     /**
-     * Menerjemahkan kode tombol menjadi InputCommand sesuai tabel tombol di AGENTS.md (F02, F09, B04).
+     * Menerjemahkan kode tombol menjadi InputCommand sesuai tabel tombol di AGENTS.md (F02, F09, B04)
+     * dan tombol M untuk mute (BXX).
      * Huruf besar dan kecil diperlakukan sama. Tombol yang tidak dikenal menghasilkan command NONE,
      * sedangkan key negatif (tidak ada tombol) menghasilkan null (kontrak no. 13).
      */
@@ -151,6 +152,9 @@ public class KeyboardInputHandler implements InputHandler {
             // Pause dan angka menu tidak terikat player, jadi playerIndex 0 (kontrak no. 13).
             case 'x':
                 return command(InputCommand.PLAYER_ONE, PlayerAction.PAUSE);
+            // M untuk mute atau unmute suara (BXX), di menu maupun saat main.
+            case 'm':
+                return command(InputCommand.PLAYER_ONE, PlayerAction.TOGGLE_MUTE);
             case '0':
                 return command(InputCommand.PLAYER_ONE, PlayerAction.MENU_0);
             case '1':

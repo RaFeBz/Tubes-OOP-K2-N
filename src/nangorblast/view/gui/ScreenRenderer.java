@@ -137,7 +137,7 @@ public class ScreenRenderer {
         g.setColor(Palette.HUD_TEXT);
         int y = columnY + LINE_HEIGHT * 5;
         drawText(g, "Main: Esc/X pause   Pause: 1 lanjut 2 restart 3 menu", TEXT_FONT, MARGIN, y);
-        drawText(g, "WIN/LOSE: 1 main lagi 2 menu", TEXT_FONT, MARGIN, y + LINE_HEIGHT);
+        drawText(g, "WIN/LOSE: 1 main lagi 2 menu   M: mute/unmute", TEXT_FONT, MARGIN, y + LINE_HEIGHT);
         drawLegend(g, y + LINE_HEIGHT * 2, time);
         g.setColor(Palette.HUD_ACCENT);
         drawCentered(g, "Tekan tombol apa saja untuk kembali ke menu.", TEXT_FONT, width, height - 20);

@@ -1,5 +1,6 @@
 package nangorblast.controller;
 
+import nangorblast.audio.AudioManager;
 import nangorblast.core.Game;
 import nangorblast.core.GameLogger;
 import nangorblast.core.GameState;
@@ -29,18 +30,21 @@ public class GameController {
 
     private final GameView view;
     private final InputHandler input;
+    // Musik dan efek bunyi (BXX). Semua pemanggilan dari class ini terjadi di thread utama.
+    private final AudioManager audio;
     // Engine sesi yang sedang berjalan, atau null kalau sedang di menu.
     private GameEngine engine;
 
     /**
-     * Melempar IllegalArgumentException kalau view atau input null (kontrak no. 15).
+     * Melempar IllegalArgumentException kalau view, input, atau audio null (kontrak no. 15).
      */
-    public GameController(GameView view, InputHandler input) {
-        if (view == null || input == null) {
-            throw new IllegalArgumentException("View dan input tidak boleh null");
+    public GameController(GameView view, InputHandler input, AudioManager audio) {
+        if (view == null || input == null || audio == null) {
+            throw new IllegalArgumentException("View, input, dan audio tidak boleh null");
         }
         this.view = view;
         this.input = input;
+        this.audio = audio;
         this.engine = null;
     }
 
@@ -59,6 +63,7 @@ public class GameController {
         try {
             boolean exitChosen = false;
             while (!exitChosen) {
+                audio.playMenuMusic();
                 view.showMenu();
                 exitChosen = handleMenuChoice();
             }
@@ -135,6 +140,9 @@ public class GameController {
         Game game = new Game(map, Game.SINGLE_PLAYER_COUNT);
         game.initialize();
         game.setGameState(GameState.PLAYING);
+        // AudioManager mendengar event Game baru ini (BXX). Restart memakai Game dan eventBus yang sama,
+        // jadi AudioManager tetap terdaftar setelah restart.
+        game.getEventBus().subscribe(audio);
         return game;
     }
 
@@ -145,15 +153,22 @@ public class GameController {
      * - WIN atau LOSE: engine dihentikan, layar hasil dengan score akhir ditampilkan, lalu pemain memilih
      *   1 main lagi atau 2 kembali ke menu.
      * - Engine selalu dihentikan (interrupt lalu join) saat method ini selesai, termasuk kalau terjadi exception.
+     * - Audio (BXX): setiap siklus, kondisi game dibaca AudioManager.observe di dalam lock, lalu perubahan
+     *   musik dan efek bunyi dijalankan AudioManager.applyChanges di luar lock.
      * Mengembalikan true kalau pemain memilih main lagi, false kalau kembali ke menu utama.
      */
     boolean runSession(Game game) throws InterruptedException {
         engine = new GameEngine(game, view, input);
+        audio.startSession();
         engine.start();
         try {
             while (true) {
                 Thread.sleep(POLL_INTERVAL_MILLIS);
-                GameState state = readGameState();
+                GameState state = readStateAndObserveAudio();
+                if (engine.takeMuteRequest()) {
+                    audio.toggleMute();
+                }
+                audio.applyChanges();
                 if (state == GameState.PAUSED && handlePauseChoice()) {
                     return false;
                 }
@@ -167,25 +182,34 @@ public class GameController {
         }
     }
 
-    private GameState readGameState() {
+    /**
+     * Membaca gameState dan membiarkan AudioManager mencatat kondisi game, keduanya di dalam lock.
+     * AudioManager.observe tidak menyentuh sequencer, jadi lock tidak tertahan lama.
+     */
+    private GameState readStateAndObserveAudio() {
         synchronized (engine.getLock()) {
+            audio.observe(engine.getGame());
             return engine.getGame().getGameState();
         }
     }
 
     /**
      * Membaca satu pilihan menu pause yang valid lalu menjalankannya. Menu pause sendiri ditampilkan oleh
-     * render-loop di GameEngine. Mengembalikan true kalau pemain kembali ke menu utama.
+     * render-loop di GameEngine. Musik berhenti selama pause dan lanjut dari posisi yang sama saat resume.
+     * Mengembalikan true kalau pemain kembali ke menu utama.
      */
     private boolean handlePauseChoice() throws InterruptedException {
+        audio.pause();
         while (true) {
             PlayerAction choice = waitForAction();
             switch (choice) {
                 case MENU_1:
                     engine.resume();
+                    audio.resume();
                     return false;
                 case MENU_2:
                     engine.restart();
+                    audio.startSession();
                     return false;
                 case MENU_3:
                     returnToMenu();
@@ -230,14 +254,19 @@ public class GameController {
 
     /**
      * Menunggu sampai ada tombol yang ditekan, lalu mengembalikan aksinya.
-     * Tombol yang tidak dikenal menghasilkan PlayerAction.NONE.
+     * Tombol yang tidak dikenal menghasilkan PlayerAction.NONE. Tombol M langsung menyalakan atau mematikan
+     * suara (BXX) lalu tetap menunggu tombol berikutnya, jadi M bisa dipakai di semua menu.
      */
     private PlayerAction waitForAction() throws InterruptedException {
-        InputCommand cmd = input.nextAction();
-        while (cmd == null) {
-            Thread.sleep(POLL_INTERVAL_MILLIS);
-            cmd = input.nextAction();
+        while (true) {
+            InputCommand cmd = input.nextAction();
+            if (cmd == null) {
+                Thread.sleep(POLL_INTERVAL_MILLIS);
+            } else if (cmd.getAction() == PlayerAction.TOGGLE_MUTE) {
+                audio.toggleMute();
+            } else {
+                return cmd.getAction();
+            }
         }
-        return cmd.getAction();
     }
 }

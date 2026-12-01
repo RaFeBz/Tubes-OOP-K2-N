@@ -30,6 +30,8 @@ public class GameEngine {
     private boolean running;
     // Menu pause cukup ditampilkan sekali per pause. Direset saat permainan berjalan lagi. Diakses di dalam lock.
     private boolean pauseMenuShown;
+    // Tombol M ditekan saat main dan belum diambil GameController (BXX). Diakses di dalam lock.
+    private boolean muteRequested;
     private Thread inputLoop;
     private Thread enemyLoop;
     private Thread bombMapLoop;
@@ -41,6 +43,7 @@ public class GameEngine {
         this.input = input;
         this.running = false;
         this.pauseMenuShown = false;
+        this.muteRequested = false;
     }
 
     /**
@@ -173,6 +176,18 @@ public class GameEngine {
     }
 
     /**
+     * Mengembalikan true kalau tombol M ditekan sejak pemanggilan sebelumnya, lalu mereset permintaannya.
+     * Engine tidak mengenal audio. GameController yang mengambil permintaan ini dan mematikan suara (BXX).
+     */
+    public boolean takeMuteRequest() {
+        synchronized (lock) {
+            boolean requested = muteRequested;
+            muteRequested = false;
+            return requested;
+        }
+    }
+
+    /**
      * Tidur satu siklus di luar lock. Mengembalikan false kalau thread di-interrupt, yang artinya loop harus berakhir.
      */
     private boolean sleepOneTick() {
@@ -238,8 +253,8 @@ public class GameEngine {
 
         /**
          * Menjalankan satu perintah. Mengembalikan true kalau gameState masih PLAYING sesudahnya.
-         * PAUSE adalah bagian alur game (F09), jadi ditangani engine sendiri. NONE (tombol tidak dikenal)
-         * diabaikan. Aksi lain diteruskan ke game.handleCommand.
+         * PAUSE adalah bagian alur game (F09), jadi ditangani engine sendiri. TOGGLE_MUTE hanya dicatat
+         * untuk GameController (BXX). NONE (tombol tidak dikenal) diabaikan. Aksi lain diteruskan ke game.handleCommand.
          */
         private boolean executeCommand(InputCommand cmd) {
             PlayerAction action = cmd.getAction();
@@ -251,6 +266,10 @@ public class GameEngine {
                 return true;
             }
             synchronized (lock) {
+                if (action == PlayerAction.TOGGLE_MUTE) {
+                    muteRequested = !muteRequested;
+                    return game.getGameState() == GameState.PLAYING;
+                }
                 game.handleCommand(cmd);
                 return game.getGameState() == GameState.PLAYING;
             }

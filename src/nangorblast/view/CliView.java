@@ -102,6 +102,7 @@ public class CliView implements GameView {
         sb.append("            Y pilih Remote, P ledakkan Remote Bomb\n");
         sb.append("Menu utama: 1 Start Game, 2 Start Co-op, 3 Map Maker, 4 How to Play, 0 Exit\n");
         sb.append("Saat main : Esc atau X untuk pause\n");
+        sb.append("Suara     : M untuk mute atau unmute (di menu maupun saat main)\n");
         sb.append("Saat pause: 1 lanjut, 2 restart, 3 kembali ke menu\n");
         sb.append("WIN/LOSE  : 1 main lagi, 2 kembali ke menu\n\n");
         sb.append("Tekan tombol apa saja untuk kembali ke menu.");

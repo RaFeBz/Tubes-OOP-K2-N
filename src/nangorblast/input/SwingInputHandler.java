@@ -30,7 +30,8 @@ public class SwingInputHandler extends KeyAdapter implements InputHandler {
 
     /**
      * Dipanggil Swing setiap kali tombol ditekan (termasuk tombol yang ditahan dan berulang).
-     * Pemetaan tombol memakai KeyboardInputHandler.translate, jadi tombol CLI dan GUI selalu sama.
+     * Pemetaan tombol memakai KeyboardInputHandler.translate, jadi tombol CLI dan GUI selalu sama
+     * (termasuk M untuk TOGGLE_MUTE, karena VK_M sama dengan kode 'M').
      * Tombol modifier (Shift, Ctrl, Alt) diabaikan supaya tidak memunculkan pesan error di menu.
      */
     @Override
