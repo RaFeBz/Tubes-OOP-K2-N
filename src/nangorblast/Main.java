@@ -8,23 +8,47 @@ import org.jline.terminal.TerminalBuilder;
 import nangorblast.controller.GameController;
 import nangorblast.core.GameLogger;
 import nangorblast.input.KeyboardInputHandler;
+import nangorblast.input.SwingInputHandler;
 import nangorblast.view.CliView;
+import nangorblast.view.SwingView;
 
 /**
  * Titik masuk program Nangor Blast.
- * Tanpa argumen: mode CLI. Argumen GUI_ARGUMENT (dipakai "make run-gui"): mode GUI (B01, belum tersedia).
+ * Tanpa argumen: mode CLI. Argumen GUI_ARGUMENT (dipakai "make run-gui"): mode GUI Swing (B01).
  */
 public class Main {
 
     public static final String GUI_ARGUMENT = "--gui";
-    public static final String GUI_NOT_AVAILABLE = "Mode GUI belum tersedia. Jalankan \"make run\" untuk mode CLI.";
     public static final String UNKNOWN_ARGUMENT = "Argumen tidak dikenal: ";
 
-    /**
-     * Membuka terminal, menjalankan mode yang dipilih, lalu selalu mengembalikan terminal dari raw mode
-     * dan menutupnya di blok finally, termasuk kalau terjadi exception.
-     */
     public static void main(String[] args) {
+        if (args.length > 0 && args[0].equals(GUI_ARGUMENT)) {
+            runGui();
+        } else {
+            runCli(args);
+        }
+    }
+
+    /**
+     * Mode GUI: GameController yang sama dipakai dengan SwingView dan SwingInputHandler (DIP, kontrak no. 9).
+     * Window selalu ditutup di blok finally, termasuk setelah tombol close window ditekan.
+     */
+    private static void runGui() {
+        SwingInputHandler input = new SwingInputHandler();
+        SwingView view = new SwingView(input, Thread.currentThread());
+        try {
+            new GameController(view, input).showMenu();
+        } finally {
+            view.close();
+        }
+    }
+
+    /**
+     * Membuka terminal, menjalankan mode CLI, lalu selalu mengembalikan terminal dari raw mode
+     * dan menutupnya di blok finally, termasuk kalau terjadi exception.
+     * Argumen yang tidak dikenal ditampilkan sebagai pesan error.
+     */
+    private static void runCli(String[] args) {
         Terminal terminal = null;
         KeyboardInputHandler input = null;
         try {
@@ -37,8 +61,6 @@ public class Main {
             if (args.length == 0) {
                 input = new KeyboardInputHandler(terminal);
                 new GameController(view, input).showMenu();
-            } else if (args[0].equals(GUI_ARGUMENT)) {
-                view.showError(GUI_NOT_AVAILABLE);
             } else {
                 view.showError(UNKNOWN_ARGUMENT + args[0]);
             }
