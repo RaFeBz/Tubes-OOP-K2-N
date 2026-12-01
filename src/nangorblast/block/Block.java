@@ -37,7 +37,7 @@ public abstract class Block extends GameEntity {
         if (!isActive()) {
             return;
         }
-        setActive(false);
+        deactivate();
     }
 
     /**
