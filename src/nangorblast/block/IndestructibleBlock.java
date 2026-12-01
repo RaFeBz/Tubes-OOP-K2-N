@@ -25,7 +25,6 @@ public class IndestructibleBlock extends Block {
      */
     @Override
     public boolean isDestructible(BombType bomb) {
-        // TODO
         return false;
     }
 }

@@ -1,8 +1,10 @@
 package nangorblast.block;
 
+import java.util.concurrent.ThreadLocalRandom;
 import nangorblast.bomb.BombType;
 import nangorblast.core.Position;
 import nangorblast.powerup.PowerUp;
+import nangorblast.powerup.PowerUpType;
 
 /**
  * Block yang hancur oleh semua jenis bomb dan bisa memunculkan power-up.
@@ -32,8 +34,7 @@ public class DestructibleBlock extends Block {
      */
     @Override
     public boolean isDestructible(BombType bomb) {
-        // TODO
-        return false;
+        return true;
     }
 
     /**
@@ -52,8 +53,23 @@ public class DestructibleBlock extends Block {
      * Dipakai oleh: Game.destroyBlock.
      */
     public PowerUp spawnPowerUp() {
-        // TODO
-        return null;
+        Position currentPos = getPosition();
+
+        // Jika ada hidden power-up dari konfigurasi map, kembalikan power-up tersebut di posisi block.
+        if (hiddenPowerUp != null) {
+            PowerUpType hiddenType = hiddenPowerUp.getType();
+            return new PowerUp(currentPos, hiddenType);
+        }
+
+        // Undian peluang 30% untuk memunculkan power-up acak.
+        double roll = ThreadLocalRandom.current().nextDouble();
+        if (roll >= POWERUP_DROP_CHANCE) {
+            return null;
+        }
+
+        PowerUpType[] types = PowerUpType.values();
+        int randomIndex = ThreadLocalRandom.current().nextInt(types.length);
+        return new PowerUp(currentPos, types[randomIndex]);
     }
 
     public PowerUp getHiddenPowerUp() {
