@@ -51,6 +51,9 @@ src/nangorblast/
   Main.java
   controller/   GameController, GameEngine
   view/         GameView (interface), CliView, SwingView (B01)
+  view/gui/     FrameSnapshot, GamePanel, SpriteRenderer, ScreenRenderer, Palette, ScreenEffects (B01)
+  audio/        AudioManager, Song (BXX)
+  bonus/        AchievementTracker, Achievement, Leaderboard, HighScoreEntry (BXX)
   input/        InputHandler (interface), KeyboardInputHandler, SwingInputHandler (B01), PlayerAction, InputCommand
   core/         Game, GameState, EntityManager, ScoreManager, Position, Direction, GameLogger
   event/        GameEventBus, GameEvent, GameEventListener (Event Notification)
@@ -239,6 +242,7 @@ Gaya penulisan mengikuti praktikum: loop eksplisit (for atau for-each), percaban
 | B03 Map Maker | `B03-MapMaker` | Rafeb |
 | B04 Local Multiplayer | `B04-LocalMultiplayer` | Ahsan |
 | B05 Design Pattern | `B05-DesignPattern` | semua |
+| BXX Kreativitas | `BXX-Kreativitas` | Rafa |
 
 - Perbaikan bug di `dev` pakai branch `FIX-<short-description>` dalam bahasa Inggris, misalnya `FIX-gate-not-closing`.
 - Aturan branch per fitur:
@@ -419,7 +423,7 @@ Aturan: bonus dikerjakan di branch masing-masing (lihat Git workflow) dan baru d
 | B03 Map Maker | Rafeb | Editor map di CLI (dan GUI kalau sempat): pasang block, spawn, enemy, power-up, exit, Water, Switch, Gate. Map wajib lolos `MapValidator` sebelum disimpan ke `config/custom/<nama>.txt` dengan format yang sama seperti `blue_resort.txt`. Menu Start Game bisa memilih map. |
 | B01 GUI | Rafa dan Rafeb | Java Swing (tanpa install library tambahan). `SwingView implements GameView` dan `SwingInputHandler implements InputHandler`. Logic game tidak berubah. |
 | B04 Local Multiplayer | Ahsan, dibantu semua | Mode co-op 2 player di menu. P1: `WASD`, `B` pasang bomb, `E` Pumped, `R` Normal, `T` Remote, `Q` detonate. P2: `IJKL`, `N` pasang bomb, `O` Pumped, `U` Normal, `Y` Remote, `P` detonate. Tombol pause: `Esc` atau `X`. LOSE kalau timer 0 atau semua player kehabisan nyawa. WIN kalau semua enemy dan boss kalah, lalu minimal satu player yang masih aktif mencapai exit. |
-| BXX Kreativitas | menyusul | Diputuskan setelah bonus lain aman. Harus punya interaksi yang berarti, bukan sekadar tampilan. |
+| BXX Kreativitas | Rafa | Audio MIDI dinamis, achievement, ranking, leaderboard, dan easter egg. Desain lengkap B01 dan BXX ada di `doc/BONUS_DESIGN.md`. |
 
 ## Timeline
 
