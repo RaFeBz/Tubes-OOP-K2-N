@@ -65,9 +65,6 @@ public class Leviathan extends BossEnemy {
                 choices.add(pattern);
             }
         }
-        if (choices.isEmpty()) {
-            return null;
-        }
         return choices.get(random.nextInt(choices.size()));
     }
 

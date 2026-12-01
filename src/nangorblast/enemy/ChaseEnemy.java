@@ -2,7 +2,6 @@ package nangorblast.enemy;
 
 import java.util.List;
 
-import nangorblast.core.Direction;
 import nangorblast.core.Game;
 import nangorblast.core.Position;
 import nangorblast.entity.Player;
@@ -47,7 +46,7 @@ public class ChaseEnemy extends NormalEnemy {
      */
     @Override
     public void update(double dt, Game game) {
-        if (!isActive() || game == null || dt < 0.0) {
+        if (!active || game == null || dt < 0.0) {
             return;
         }
         moveCooldown = Math.max(0.0, moveCooldown - dt);
@@ -65,12 +64,13 @@ public class ChaseEnemy extends NormalEnemy {
         }
 
         int distance = position.distanceTo(target.getPosition());
-        List<Position> path = game.getCurrentMap().findPath(position, target.getPosition());
-        boolean hasPath = position.equals(target.getPosition()) || !path.isEmpty();
-        if (distance <= detectionRange && hasPath) {
+        List<Position> path = findPath(game, target.getPosition());
+        if (distance <= detectionRange
+                && (position.equals(target.getPosition()) || !path.isEmpty())) {
             state = EnemyState.CHASE;
-            setReturningToPatrol(false);
-            chase(game, target);
+            if (!path.isEmpty()) {
+                chase(game, path);
+            }
         } else {
             if (state == EnemyState.CHASE) {
                 returnToPatrol();
@@ -92,25 +92,9 @@ public class ChaseEnemy extends NormalEnemy {
      * - Enemy di (10,2), target di (12,1), jalur BFS dimulai dari (10,1): enemy pindah ke (10,1).
      * Dipakai oleh: update.
      */
-    private void chase(Game game, Player target) {
-        if (game == null || target == null || !target.isAlive()) {
-            return;
-        }
-        List<Position> path = game.getCurrentMap().findPath(position, target.getPosition());
-        if (path.isEmpty()) {
-            return;
-        }
-        Position next = path.get(0);
-        int dx = next.getX() - position.getX();
-        int dy = next.getY() - position.getY();
-        if (dx == 1) {
-            move(Direction.RIGHT, game);
-        } else if (dx == -1) {
-            move(Direction.LEFT, game);
-        } else if (dy == 1) {
-            move(Direction.DOWN, game);
-        } else if (dy == -1) {
-            move(Direction.UP, game);
+    private void chase(Game game, List<Position> path) {
+        if (game != null && path != null && !path.isEmpty()) {
+            moveToward(path.get(0), game);
         }
     }
 
@@ -126,9 +110,15 @@ public class ChaseEnemy extends NormalEnemy {
      * - Enemy CHASE, player menjauh lebih dari 3 tile: state jadi PATROL, enemy berjalan kembali ke jalurnya.
      * Dipakai oleh: update.
      */
-    private void returnToPatrol() {
+    @Override
+    protected void returnToPatrol() {
+        super.returnToPatrol();
         state = EnemyState.PATROL;
-        setReturningToPatrol(true);
+    }
+
+    private List<Position> findPath(Game game, Position target) {
+        return game.getCurrentMap().findPath(
+                position, target, step -> game.isWalkableForEnemy(step));
     }
 
     public EnemyState getState() {

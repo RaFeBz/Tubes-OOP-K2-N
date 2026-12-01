@@ -89,28 +89,8 @@ public abstract class BossEnemy extends Enemy {
         if (!active || game == null || dt < 0.0) {
             return;
         }
+
         Player target = game.getNearestAlivePlayer(position);
-        if (attackState == BossAttackState.COOLDOWN) {
-            if (target != null) {
-                moveCooldown = Math.max(0.0, moveCooldown - dt);
-                moveTowardTarget(game, target);
-            }
-
-            if (cooldownTimer > 0.0) {
-                cooldownTimer = Math.max(0.0, cooldownTimer - dt);
-                if (vulnerable) {
-                    vulnerableTimer = Math.max(0.0, vulnerableTimer - dt);
-                    if (vulnerableTimer <= 0.0) {
-                        vulnerable = false;
-                    }
-                }
-            }
-            if (cooldownTimer <= 0.0 && target != null) {
-                beginWarning(target, game);
-            }
-            return;
-        }
-
         if (target == null) {
             attackState = BossAttackState.COOLDOWN;
             cooldownTimer = COOLDOWN_DURATION;
@@ -119,6 +99,22 @@ public abstract class BossEnemy extends Enemy {
             currentActivation = null;
             lockedTarget = null;
             lockedTiles.clear();
+            return;
+        }
+
+        if (attackState == BossAttackState.COOLDOWN) {
+            moveCooldown = Math.max(0.0, moveCooldown - dt);
+            moveTowardTarget(game, target);
+            cooldownTimer = Math.max(0.0, cooldownTimer - dt);
+            if (vulnerable) {
+                vulnerableTimer = Math.max(0.0, vulnerableTimer - dt);
+                if (vulnerableTimer <= 0.0) {
+                    vulnerable = false;
+                }
+            }
+            if (cooldownTimer <= 0.0) {
+                beginWarning(target, game);
+            }
             return;
         }
 
@@ -132,18 +128,16 @@ public abstract class BossEnemy extends Enemy {
             return;
         }
 
-        if (attackState == BossAttackState.ACTIVE) {
-            currentPattern.execute(this, game, dt);
-            attackTimer = Math.max(0.0, attackTimer - dt);
-            if (attackTimer <= 0.0) {
-                attackState = BossAttackState.COOLDOWN;
-                cooldownTimer = COOLDOWN_DURATION;
-                vulnerable = currentPattern.grantsVulnerability();
-                vulnerableTimer = vulnerable ? VULNERABLE_DURATION : 0.0;
-                currentActivation = null;
-                lockedTarget = null;
-                lockedTiles.clear();
-            }
+        currentPattern.execute(this, game, dt);
+        attackTimer = Math.max(0.0, attackTimer - dt);
+        if (attackTimer <= 0.0) {
+            attackState = BossAttackState.COOLDOWN;
+            cooldownTimer = COOLDOWN_DURATION;
+            vulnerable = currentPattern.grantsVulnerability();
+            vulnerableTimer = vulnerable ? VULNERABLE_DURATION : 0.0;
+            currentActivation = null;
+            lockedTarget = null;
+            lockedTiles.clear();
         }
     }
 
@@ -177,6 +171,7 @@ public abstract class BossEnemy extends Enemy {
         } else {
             direction = dy < 0 ? Direction.UP : Direction.DOWN;
         }
+
         lockedTiles.clear();
         List<Position> warningTiles = currentPattern.getWarningTiles(this, target, game);
         if (warningTiles != null) {
@@ -286,24 +281,9 @@ public abstract class BossEnemy extends Enemy {
     }
 
     private void moveTowardTarget(Game game, Player target) {
-        if (moveCooldown > 0.0 || target == null) {
-            return;
-        }
         List<Position> path = findPathInsideArena(game, target.getPosition());
-        if (path == null || path.isEmpty()) {
-            return;
-        }
-        Position next = path.get(0);
-        int dx = next.getX() - position.getX();
-        int dy = next.getY() - position.getY();
-        if (dx == 1) {
-            move(Direction.RIGHT, game);
-        } else if (dx == -1) {
-            move(Direction.LEFT, game);
-        } else if (dy == 1) {
-            move(Direction.DOWN, game);
-        } else if (dy == -1) {
-            move(Direction.UP, game);
+        if (path != null && !path.isEmpty()) {
+            moveToward(path.get(0), game);
         }
     }
 
@@ -314,23 +294,16 @@ public abstract class BossEnemy extends Enemy {
         for (int y = 0; y < game.getCurrentMap().getHeight(); y++) {
             for (int x = 0; x < game.getCurrentMap().getWidth(); x++) {
                 Position candidate = new Position(x, y);
-                if (!isWithinArena(candidate) || !game.getCurrentMap().isWalkable(candidate)) {
+                if (!isWithinArena(candidate) || !game.isWalkableForEnemy(candidate)) {
                     continue;
                 }
-                List<Position> path = game.getCurrentMap().findPath(position, candidate);
+                List<Position> path = game.getCurrentMap().findPath(
+                        position,
+                        candidate,
+                        step -> isWithinArena(step) && game.isWalkableForEnemy(step));
                 if (position.equals(candidate)) {
                     path = new ArrayList<>();
                 } else if (path.isEmpty()) {
-                    continue;
-                }
-                boolean staysInArena = true;
-                for (Position step : path) {
-                    if (!isWithinArena(step)) {
-                        staysInArena = false;
-                        break;
-                    }
-                }
-                if (!staysInArena) {
                     continue;
                 }
                 int targetDistance = candidate.distanceTo(target);

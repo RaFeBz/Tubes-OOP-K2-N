@@ -15,10 +15,10 @@ public class Bubble {
     private Position position;
     private final Position target;
     private final List<Position> path;
+    private final List<Position> traversedTiles;
     private Direction direction;
     private double moveCooldown;
     private final double stepDuration;
-    private int pathIndex;
     private boolean active;
 
     public Bubble(Position start, Position target) {
@@ -31,19 +31,19 @@ public class Bubble {
         }
         this.position = start;
         this.target = target;
-        this.path = new ArrayList<>(path);
-        for (Position step : this.path) {
+        this.path = new ArrayList<>();
+        for (Position step : path) {
             if (step == null) {
                 throw new IllegalArgumentException("Titik lintasan gelembung tidak boleh null");
             }
+            this.path.add(step);
         }
+        this.traversedTiles = new ArrayList<>();
         this.stepDuration = this.path.isEmpty()
                 ? BubbleAttack.DURATION
                 : BubbleAttack.DURATION / this.path.size();
-        this.moveCooldown = this.stepDuration;
-        this.pathIndex = 0;
-        this.direction = null;
-        this.active = true;
+        this.moveCooldown = stepDuration;
+        this.active = !this.path.isEmpty();
     }
 
     /**
@@ -71,16 +71,20 @@ public class Bubble {
      * Dipakai oleh: BubbleAttack.execute.
      */
     public void update(double dt, Game game) {
+        traversedTiles.clear();
         if (!active || game == null || dt < 0.0) {
             return;
         }
-        if (pathIndex >= path.size()) {
-            active = false;
-            return;
-        }
+
         moveCooldown -= dt;
-        while (active && moveCooldown <= 0.0 && pathIndex < path.size()) {
-            Position next = path.get(pathIndex);
+        while (active && moveCooldown <= 0.0) {
+            Position next = path.remove(0);
+            if (!game.getCurrentMap().isInside(next)
+                    || !game.getCurrentMap().isWalkable(next)
+                    || game.getBlockAt(next) != null) {
+                active = false;
+                break;
+            }
             int dx = next.getX() - position.getX();
             int dy = next.getY() - position.getY();
             if (dx < 0) {
@@ -92,17 +96,12 @@ public class Bubble {
             } else if (dy > 0) {
                 direction = Direction.DOWN;
             }
-            if (!game.getCurrentMap().isInside(next)
-                    || !game.getCurrentMap().isWalkable(next)
-                    || game.getBlockAt(next) != null) {
-                active = false;
-                break;
-            }
             position = next;
-            pathIndex++;
-            moveCooldown += stepDuration;
-            if (position.equals(target) || pathIndex >= path.size()) {
+            traversedTiles.add(position);
+            if (position.equals(target) || path.isEmpty()) {
                 active = false;
+            } else {
+                moveCooldown += stepDuration;
             }
         }
     }
@@ -125,6 +124,10 @@ public class Bubble {
 
     public boolean isActive() {
         return active;
+    }
+
+    public List<Position> getTraversedTiles() {
+        return new ArrayList<>(traversedTiles);
     }
 
     private static List<Position> createDirectPath(Position start, Position target) {
