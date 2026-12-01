@@ -46,7 +46,37 @@ public class ChaseEnemy extends NormalEnemy {
      */
     @Override
     public void update(double dt, Game game) {
-        // TODO
+        if (!active || game == null || dt < 0.0) {
+            return;
+        }
+        moveCooldown = Math.max(0.0, moveCooldown - dt);
+        if (moveCooldown > 0.0) {
+            return;
+        }
+
+        Player target = game.getNearestAlivePlayer(position);
+        if (target == null) {
+            if (state == EnemyState.CHASE) {
+                returnToPatrol();
+            }
+            patrol(game);
+            return;
+        }
+
+        int distance = position.distanceTo(target.getPosition());
+        List<Position> path = findPath(game, target.getPosition());
+        if (distance <= detectionRange
+                && (position.equals(target.getPosition()) || !path.isEmpty())) {
+            state = EnemyState.CHASE;
+            if (!path.isEmpty()) {
+                chase(game, path);
+            }
+        } else {
+            if (state == EnemyState.CHASE) {
+                returnToPatrol();
+            }
+            patrol(game);
+        }
     }
 
     /**
@@ -62,8 +92,10 @@ public class ChaseEnemy extends NormalEnemy {
      * - Enemy di (10,2), target di (12,1), jalur BFS dimulai dari (10,1): enemy pindah ke (10,1).
      * Dipakai oleh: update.
      */
-    private void chase(Game game, Player target) {
-        // TODO
+    private void chase(Game game, List<Position> path) {
+        if (game != null && path != null && !path.isEmpty()) {
+            moveToward(path.get(0), game);
+        }
     }
 
     /**
@@ -78,8 +110,15 @@ public class ChaseEnemy extends NormalEnemy {
      * - Enemy CHASE, player menjauh lebih dari 3 tile: state jadi PATROL, enemy berjalan kembali ke jalurnya.
      * Dipakai oleh: update.
      */
-    private void returnToPatrol() {
-        // TODO
+    @Override
+    protected void returnToPatrol() {
+        super.returnToPatrol();
+        state = EnemyState.PATROL;
+    }
+
+    private List<Position> findPath(Game game, Position target) {
+        return game.getCurrentMap().findPath(
+                position, target, step -> game.isWalkableForEnemy(step));
     }
 
     public EnemyState getState() {

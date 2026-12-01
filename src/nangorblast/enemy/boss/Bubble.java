@@ -1,5 +1,8 @@
 package nangorblast.enemy.boss;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import nangorblast.core.Direction;
 import nangorblast.core.Game;
 import nangorblast.core.Position;
@@ -11,15 +14,36 @@ public class Bubble {
 
     private Position position;
     private final Position target;
+    private final List<Position> path;
+    private final List<Position> traversedTiles;
     private Direction direction;
     private double moveCooldown;
+    private final double stepDuration;
     private boolean active;
 
     public Bubble(Position start, Position target) {
+        this(start, target, createDirectPath(start, target));
+    }
+
+    public Bubble(Position start, Position target, List<Position> path) {
+        if (start == null || target == null || path == null) {
+            throw new IllegalArgumentException("Posisi dan lintasan gelembung tidak boleh null");
+        }
         this.position = start;
         this.target = target;
-        this.moveCooldown = 0.0;
-        this.active = true;
+        this.path = new ArrayList<>();
+        for (Position step : path) {
+            if (step == null) {
+                throw new IllegalArgumentException("Titik lintasan gelembung tidak boleh null");
+            }
+            this.path.add(step);
+        }
+        this.traversedTiles = new ArrayList<>();
+        this.stepDuration = this.path.isEmpty()
+                ? BubbleAttack.DURATION
+                : BubbleAttack.DURATION / this.path.size();
+        this.moveCooldown = stepDuration;
+        this.active = !this.path.isEmpty();
     }
 
     /**
@@ -47,7 +71,39 @@ public class Bubble {
      * Dipakai oleh: BubbleAttack.execute.
      */
     public void update(double dt, Game game) {
-        // TODO
+        traversedTiles.clear();
+        if (!active || game == null || dt < 0.0) {
+            return;
+        }
+
+        moveCooldown -= dt;
+        while (active && moveCooldown <= 0.0) {
+            Position next = path.remove(0);
+            if (!game.getCurrentMap().isInside(next)
+                    || !game.getCurrentMap().isWalkable(next)
+                    || game.getBlockAt(next) != null) {
+                active = false;
+                break;
+            }
+            int dx = next.getX() - position.getX();
+            int dy = next.getY() - position.getY();
+            if (dx < 0) {
+                direction = Direction.LEFT;
+            } else if (dx > 0) {
+                direction = Direction.RIGHT;
+            } else if (dy < 0) {
+                direction = Direction.UP;
+            } else if (dy > 0) {
+                direction = Direction.DOWN;
+            }
+            position = next;
+            traversedTiles.add(position);
+            if (position.equals(target) || path.isEmpty()) {
+                active = false;
+            } else {
+                moveCooldown += stepDuration;
+            }
+        }
     }
 
     public Position getPosition() {
@@ -68,5 +124,27 @@ public class Bubble {
 
     public boolean isActive() {
         return active;
+    }
+
+    public List<Position> getTraversedTiles() {
+        return new ArrayList<>(traversedTiles);
+    }
+
+    private static List<Position> createDirectPath(Position start, Position target) {
+        if (start == null || target == null) {
+            throw new IllegalArgumentException("Posisi gelembung tidak boleh null");
+        }
+        List<Position> path = new ArrayList<>();
+        int x = start.getX();
+        int y = start.getY();
+        while (x != target.getX()) {
+            x += x < target.getX() ? 1 : -1;
+            path.add(new Position(x, y));
+        }
+        while (y != target.getY()) {
+            y += y < target.getY() ? 1 : -1;
+            path.add(new Position(x, y));
+        }
+        return path;
     }
 }

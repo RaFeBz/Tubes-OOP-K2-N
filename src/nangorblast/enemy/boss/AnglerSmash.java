@@ -5,6 +5,7 @@ import java.util.List;
 
 import nangorblast.core.Game;
 import nangorblast.core.Position;
+import nangorblast.core.Direction;
 import nangorblast.entity.Player;
 
 /**
@@ -41,8 +42,24 @@ public class AnglerSmash implements AttackPattern {
      */
     @Override
     public List<Position> getWarningTiles(BossEnemy boss, Player target, Game game) {
-        // TODO
-        return new ArrayList<>();
+        List<Position> tiles = new ArrayList<>();
+        if (boss == null || game == null) {
+            return tiles;
+        }
+        int range = boss.getCurrentPhase() >= 2 ? PHASE_2_LENGTH : LENGTH;
+        Position current = boss.getPosition();
+        Direction direction = boss.getDirection();
+        for (int i = 0; i < range; i++) {
+            Position next = current.move(direction);
+            if (!game.getCurrentMap().isInside(next)
+                    || !game.getCurrentMap().isWalkable(next)
+                    || game.getBlockAt(next) != null) {
+                break;
+            }
+            tiles.add(next);
+            current = next;
+        }
+        return tiles;
     }
 
     /**
@@ -59,7 +76,15 @@ public class AnglerSmash implements AttackPattern {
      */
     @Override
     public void execute(BossEnemy boss, Game game, double dt) {
-        // TODO
+        if (boss == null || game == null) {
+            return;
+        }
+        List<Position> attackTiles = boss.getLockedTiles();
+        for (Player player : game.getPlayers()) {
+            if (player.isAlive() && attackTiles.contains(player.getPosition())) {
+                game.damagePlayer(player, boss.getCurrentActivation());
+            }
+        }
     }
 
     /**
@@ -75,7 +100,6 @@ public class AnglerSmash implements AttackPattern {
      */
     @Override
     public double getDuration(int phase) {
-        // TODO
         return DURATION;
     }
 
@@ -91,7 +115,6 @@ public class AnglerSmash implements AttackPattern {
      */
     @Override
     public boolean grantsVulnerability() {
-        // TODO
         return false;
     }
 }
