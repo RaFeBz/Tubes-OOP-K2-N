@@ -12,8 +12,21 @@ public class SwitchTile extends Tile {
         super(pos);
     }
 
+    /**
+     * Men-toggle semua Gate di map. Kedua Switch fungsinya sama (F07).
+     * Game memanggil method ini hanya saat player masuk ke tile, bukan saat diam di atasnya.
+     * map null diabaikan (kontrak no. 15).
+     */
     @Override
     public void onEnter(Player p, GameMap map) {
-        // TODO: map.toggleGates()
+        if (map == null) {
+            return;
+        }
+        map.toggleGates();
+    }
+
+    @Override
+    public char getSymbol() {
+        return MapLoader.SWITCH;
     }
 }
