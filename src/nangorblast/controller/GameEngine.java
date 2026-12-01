@@ -30,7 +30,7 @@ public class GameEngine {
     private boolean running;
     // Menu pause cukup ditampilkan sekali per pause. Direset saat permainan berjalan lagi. Diakses di dalam lock.
     private boolean pauseMenuShown;
-    // Tombol M ditekan saat main dan belum diambil GameController (BXX). Diakses di dalam lock.
+    // Tombol M ditekan saat main dan belum diambil GameController (B06). Diakses di dalam lock.
     private boolean muteRequested;
     private Thread inputLoop;
     private Thread enemyLoop;
@@ -177,7 +177,7 @@ public class GameEngine {
 
     /**
      * Mengembalikan true kalau tombol M ditekan sejak pemanggilan sebelumnya, lalu mereset permintaannya.
-     * Engine tidak mengenal audio. GameController yang mengambil permintaan ini dan mematikan suara (BXX).
+     * Engine tidak mengenal audio. GameController yang mengambil permintaan ini dan mematikan suara (B06).
      */
     public boolean takeMuteRequest() {
         synchronized (lock) {
@@ -254,7 +254,7 @@ public class GameEngine {
         /**
          * Menjalankan satu perintah. Mengembalikan true kalau gameState masih PLAYING sesudahnya.
          * PAUSE adalah bagian alur game (F09), jadi ditangani engine sendiri. TOGGLE_MUTE hanya dicatat
-         * untuk GameController (BXX). NONE (tombol tidak dikenal) diabaikan. Aksi lain diteruskan ke game.handleCommand.
+         * untuk GameController (B06). NONE (tombol tidak dikenal) diabaikan. Aksi lain diteruskan ke game.handleCommand.
          */
         private boolean executeCommand(InputCommand cmd) {
             PlayerAction action = cmd.getAction();

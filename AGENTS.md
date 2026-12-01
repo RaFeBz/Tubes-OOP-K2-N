@@ -52,8 +52,8 @@ src/nangorblast/
   controller/   GameController, GameEngine
   view/         GameView (interface), CliView, SwingView (B01)
   view/gui/     FrameSnapshot, GamePanel, SpriteRenderer, ScreenRenderer, Palette, ScreenEffects (B01)
-  audio/        AudioManager, Song (BXX)
-  bonus/        AchievementTracker, Achievement, Leaderboard, HighScoreEntry (BXX)
+  audio/        AudioManager, Song (B06)
+  bonus/        AchievementTracker, Achievement, Leaderboard, HighScoreEntry (B07)
   input/        InputHandler (interface), KeyboardInputHandler, SwingInputHandler (B01), PlayerAction, InputCommand
   core/         Game, GameState, EntityManager, ScoreManager, Position, Direction, GameLogger
   event/        GameEventBus, GameEvent, GameEventListener (Event Notification)
@@ -203,7 +203,7 @@ Semua kode harus sesuai dengan materi kuliah IF2010 (slide 01 sampai 20) dan gay
 | 15 Enum | Nilai enum huruf besar. Enum boleh punya field dan constructor seperti contoh `Planet`, misalnya `Direction(int dx, int dy)` dan `PowerUpType(char symbol)`. Pakai `switch` untuk enum. Pakai `values()` untuk menelusuri semua nilai. |
 | 17 Design Pattern | Singleton untuk `GameLogger`, sesuai contoh `SingleObject` di materi. Pola lain (Factory, Strategy, State, Event Notification, MVC) dijelaskan di buklet dengan istilah dan struktur yang sama dengan materi dan presentasi kelompok. |
 | 18 SOLID | SRP, OCP, LSP, ISP, dan DIP dijelaskan di buklet dengan contoh dari kode tubes. Interface dibuat kecil dan spesifik (ISP). |
-| 19 Reflection | Tidak wajib. Ide untuk BXX Kreativitas: sistem plugin seperti studi kasus 19-3, misalnya memuat pola serangan boss tambahan dari folder `plugin/` dengan `Class.forName` dan `getDeclaredConstructor().newInstance()`. |
+| 19 Reflection | Tidak wajib. Ide untuk bonus kreativitas (B06 sampai B08): sistem plugin seperti studi kasus 19-3, misalnya memuat pola serangan boss tambahan dari folder `plugin/` dengan `Class.forName` dan `getDeclaredConstructor().newInstance()`. |
 | 20 JUnit | Tidak wajib. Kalau sempat, tes unit gaya JUnit 4 (`@Test`, `assertEquals`) untuk BFS, MapLoader, dan Explosion, ditaruh di folder `test/`. |
 
 Gaya penulisan mengikuti praktikum: loop eksplisit (for atau for-each), percabangan `if`/`switch` yang jelas, dan komentar singkat bahasa Indonesia di atas method. Lambda dan anonymous class boleh untuk hal kecil (misalnya `Predicate` untuk BFS), tapi jangan pakai stream chain.
@@ -242,7 +242,9 @@ Gaya penulisan mengikuti praktikum: loop eksplisit (for atau for-each), percaban
 | B03 Map Maker | `B03-MapMaker` | Rafeb |
 | B04 Local Multiplayer | `B04-LocalMultiplayer` | Ahsan |
 | B05 Design Pattern | `B05-DesignPattern` | semua |
-| BXX Kreativitas | `BXX-Kreativitas` | Rafa |
+| B06 Soundtrack | `B06-Soundtrack` | Rafa |
+| B07 Achievement | `B07-Achievement` | Rafa |
+| B08 Easter Egg | `B08-EasterEgg` | Rafa |
 
 - Perbaikan bug di `dev` pakai branch `FIX-<short-description>` dalam bahasa Inggris, misalnya `FIX-gate-not-closing`.
 - Aturan branch per fitur:
@@ -423,7 +425,9 @@ Aturan: bonus dikerjakan di branch masing-masing (lihat Git workflow) dan baru d
 | B03 Map Maker | Rafeb | Editor map di CLI (dan GUI kalau sempat): pasang block, spawn, enemy, power-up, exit, Water, Switch, Gate. Map wajib lolos `MapValidator` sebelum disimpan ke `config/custom/<nama>.txt` dengan format yang sama seperti `blue_resort.txt`. Menu Start Game bisa memilih map. |
 | B01 GUI | Rafa dan Rafeb | Java Swing (tanpa install library tambahan). `SwingView implements GameView` dan `SwingInputHandler implements InputHandler`. Logic game tidak berubah. |
 | B04 Local Multiplayer | Ahsan, dibantu semua | Mode co-op 2 player di menu. P1: `WASD`, `B` pasang bomb, `E` Pumped, `R` Normal, `T` Remote, `Q` detonate. P2: `IJKL`, `N` pasang bomb, `O` Pumped, `U` Normal, `Y` Remote, `P` detonate. Tombol pause: `Esc` atau `X`. LOSE kalau timer 0 atau semua player kehabisan nyawa. WIN kalau semua enemy dan boss kalah, lalu minimal satu player yang masih aktif mencapai exit. |
-| BXX Kreativitas | Rafa | Audio MIDI dinamis, achievement, ranking, leaderboard, dan easter egg. Desain lengkap B01 dan BXX ada di `doc/BONUS_DESIGN.md`. |
+| B06 Soundtrack | Rafa | Musik latar MIDI dinamis (`javax.sound.midi`) dan efek bunyi. Desain ada di `doc/BONUS_DESIGN.md` bagian 5. |
+| B07 Achievement | Rafa | Achievement, ranking, dan leaderboard. Desain ada di `doc/BONUS_DESIGN.md` bagian 3 dan 7. |
+| B08 Easter Egg | Rafa | Easter egg dengan interaksi yang berarti. Desain ada di `doc/BONUS_DESIGN.md` bagian 6. |
 
 ## Timeline
 

@@ -16,7 +16,7 @@ import nangorblast.view.SwingView;
 /**
  * Titik masuk program Nangor Blast.
  * Tanpa argumen: mode CLI. Argumen GUI_ARGUMENT (dipakai "make run-gui"): mode GUI Swing (B01).
- * Audio (BXX) aktif di kedua mode dan selalu ditutup saat program keluar.
+ * Audio (B06) aktif di kedua mode dan selalu ditutup saat program keluar.
  */
 public class Main {
 

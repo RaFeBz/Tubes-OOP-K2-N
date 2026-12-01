@@ -9,7 +9,7 @@ import javax.sound.midi.ShortMessage;
 import javax.sound.midi.Track;
 
 /**
- * Data satu lagu (BXX, BONUS_DESIGN bagian 5.2): tempo, instrumen, melodi, bass, dan pola drum.
+ * Data satu lagu (B06, BONUS_DESIGN bagian 5.2): tempo, instrumen, melodi, bass, dan pola drum.
  * Not ditulis per not 1/8 dipisah spasi: nama not (misalnya "C5", "G#5") memulai not baru, "-" menahan not
  * sebelumnya, dan "." berarti diam. Method toSequence mengubah data ini menjadi Sequence MIDI.
  */

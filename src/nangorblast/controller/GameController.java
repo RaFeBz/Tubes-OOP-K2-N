@@ -30,7 +30,7 @@ public class GameController {
 
     private final GameView view;
     private final InputHandler input;
-    // Musik dan efek bunyi (BXX). Semua pemanggilan dari class ini terjadi di thread utama.
+    // Musik dan efek bunyi (B06). Semua pemanggilan dari class ini terjadi di thread utama.
     private final AudioManager audio;
     // Engine sesi yang sedang berjalan, atau null kalau sedang di menu.
     private GameEngine engine;
@@ -140,7 +140,7 @@ public class GameController {
         Game game = new Game(map, Game.SINGLE_PLAYER_COUNT);
         game.initialize();
         game.setGameState(GameState.PLAYING);
-        // AudioManager mendengar event Game baru ini (BXX). Restart memakai Game dan eventBus yang sama,
+        // AudioManager mendengar event Game baru ini (B06). Restart memakai Game dan eventBus yang sama,
         // jadi AudioManager tetap terdaftar setelah restart.
         game.getEventBus().subscribe(audio);
         return game;
@@ -153,7 +153,7 @@ public class GameController {
      * - WIN atau LOSE: engine dihentikan, layar hasil dengan score akhir ditampilkan, lalu pemain memilih
      *   1 main lagi atau 2 kembali ke menu.
      * - Engine selalu dihentikan (interrupt lalu join) saat method ini selesai, termasuk kalau terjadi exception.
-     * - Audio (BXX): setiap siklus, kondisi game dibaca AudioManager.observe di dalam lock, lalu perubahan
+     * - Audio (B06): setiap siklus, kondisi game dibaca AudioManager.observe di dalam lock, lalu perubahan
      *   musik dan efek bunyi dijalankan AudioManager.applyChanges di luar lock.
      * Mengembalikan true kalau pemain memilih main lagi, false kalau kembali ke menu utama.
      */
@@ -255,7 +255,7 @@ public class GameController {
     /**
      * Menunggu sampai ada tombol yang ditekan, lalu mengembalikan aksinya.
      * Tombol yang tidak dikenal menghasilkan PlayerAction.NONE. Tombol M langsung menyalakan atau mematikan
-     * suara (BXX) lalu tetap menunggu tombol berikutnya, jadi M bisa dipakai di semua menu.
+     * suara (B06) lalu tetap menunggu tombol berikutnya, jadi M bisa dipakai di semua menu.
      */
     private PlayerAction waitForAction() throws InterruptedException {
         while (true) {

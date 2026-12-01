@@ -24,7 +24,7 @@ import nangorblast.event.GameEventListener;
 import nangorblast.event.GameEventType;
 
 /**
- * Musik latar dinamis dan efek bunyi lewat javax.sound.midi (BXX, BONUS_DESIGN bagian 5).
+ * Musik latar dinamis dan efek bunyi lewat javax.sound.midi (B06, BONUS_DESIGN bagian 5).
  *
  * Pembagian thread supaya tidak ada masalah lock:
  * - onEvent (thread game) dan observe (thread utama) dipanggil di dalam lock game. Keduanya hanya mencatat
