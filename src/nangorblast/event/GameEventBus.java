@@ -28,8 +28,11 @@ public class GameEventBus {
      * Dipakai oleh: Game.initialize.
      */
     public boolean subscribe(GameEventListener l) {
-        // TODO
-        return false;
+        if (l == null || listeners.contains(l)) {
+            return false;
+        }
+        listeners.add(l);
+        return true;
     }
 
     /**
@@ -43,8 +46,10 @@ public class GameEventBus {
      * Dipakai oleh: Game.restart.
      */
     public boolean unsubscribe(GameEventListener l) {
-        // TODO
-        return false;
+        if (l == null) {
+            return false;
+        }
+        return listeners.remove(l);
     }
 
     /**
@@ -61,7 +66,14 @@ public class GameEventBus {
      * Dipakai oleh: Game (satu-satunya pengirim event, kontrak no. 14).
      */
     public int publish(GameEvent event) {
-        // TODO
-        return 0;
+        if (event == null) {
+            return 0;
+        }
+        int delivered = 0;
+        for (GameEventListener listener : listeners) {
+            listener.onEvent(event);
+            delivered++;
+        }
+        return delivered;
     }
 }
