@@ -1,5 +1,13 @@
 package nangorblast.map;
 
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Predicate;
+
+import nangorblast.core.Position;
+import nangorblast.enemy.boss.Leviathan;
 import nangorblast.exception.InvalidMapException;
 
 /**
@@ -27,7 +35,19 @@ public class MapValidator {
      * Dipakai oleh: GameController.startGame, MapEditor.save.
      */
     public void validate(GameMap map) throws InvalidMapException {
-        // TODO
+        if (map == null) {
+            throw new InvalidMapException("Map tidak ada (null).");
+        }
+        checkMapDimensions(map);
+        checkPlayerSpawn(map);
+        checkEnemySpawns(map);
+        checkBossSpawn(map);
+        checkExit(map);
+        checkSpawnWalkability(map);
+        checkSpawnOverlaps(map);
+        if (!hasSolvablePath(map)) {
+            throw new InvalidMapException("Tidak ada jalur dari spawn player ke area boss dan ke exit.");
+        }
     }
 
     /**
@@ -42,7 +62,10 @@ public class MapValidator {
      * Dipakai oleh: validate.
      */
     private void checkMapDimensions(GameMap map) throws InvalidMapException {
-        // TODO
+        if (map.getWidth() != GameMap.WIDTH || map.getHeight() != GameMap.HEIGHT) {
+            throw new InvalidMapException("Ukuran map harus " + GameMap.WIDTH + "x" + GameMap.HEIGHT
+                    + ", ditemukan " + map.getWidth() + "x" + map.getHeight() + ".");
+        }
     }
 
     /**
@@ -61,7 +84,7 @@ public class MapValidator {
      * Dipakai oleh: validate.
      */
     private void checkPlayerSpawn(GameMap map) throws InvalidMapException {
-        // TODO
+        checkSymbolCount(map, MapLoader.PLAYER_SPAWN, REQUIRED_PLAYER_SPAWNS, "spawn player");
     }
 
     /**
@@ -76,7 +99,7 @@ public class MapValidator {
      * Dipakai oleh: validate.
      */
     private void checkEnemySpawns(GameMap map) throws InvalidMapException {
-        // TODO
+        checkSymbolCount(map, MapLoader.ENEMY_SPAWN, REQUIRED_ENEMY_SPAWNS, "spawn enemy");
     }
 
     /**
@@ -91,7 +114,7 @@ public class MapValidator {
      * Dipakai oleh: validate.
      */
     private void checkBossSpawn(GameMap map) throws InvalidMapException {
-        // TODO
+        checkSymbolCount(map, MapLoader.BOSS_SPAWN, REQUIRED_BOSS_SPAWNS, "spawn boss");
     }
 
     /**
@@ -106,7 +129,19 @@ public class MapValidator {
      * Dipakai oleh: validate.
      */
     private void checkExit(GameMap map) throws InvalidMapException {
-        // TODO
+        checkSymbolCount(map, MapLoader.EXIT, REQUIRED_EXITS, "exit");
+    }
+
+    /**
+     * Melempar InvalidMapException kalau simbol muncul di layout tidak tepat sebanyak required kali.
+     * Jumlahnya dihitung MapLoader saat membaca layout (GameMap.getSpawnSymbolCount).
+     */
+    private void checkSymbolCount(GameMap map, char symbol, int required, String name) throws InvalidMapException {
+        int found = map.getSpawnSymbolCount(symbol);
+        if (found != required) {
+            throw new InvalidMapException("Jumlah " + name + " (" + symbol + ") harus " + required
+                    + ", ditemukan " + found + ".");
+        }
     }
 
     /**
@@ -121,7 +156,32 @@ public class MapValidator {
      * Dipakai oleh: validate.
      */
     private void checkSpawnWalkability(GameMap map) throws InvalidMapException {
-        // TODO
+        for (Position spawn : collectSpawns(map)) {
+            Tile tile = map.getTile(spawn);
+            if (tile == null) {
+                throw new InvalidMapException("Spawn " + spawn + " berada di luar map.");
+            }
+            if (map.getBlockSpawns().containsKey(spawn)) {
+                throw new InvalidMapException("Spawn " + spawn + " berada di atas block.");
+            }
+            if (tile instanceof GateTile || tile instanceof SwitchTile) {
+                throw new InvalidMapException("Spawn " + spawn + " tidak boleh berada di Gate atau Switch.");
+            }
+            if (!tile.isWalkable()) {
+                throw new InvalidMapException("Spawn " + spawn + " berada di tile yang tidak bisa dilalui.");
+            }
+        }
+    }
+
+    /**
+     * Mengumpulkan spawn player, semua spawn enemy, dan spawn boss dalam satu list.
+     */
+    private List<Position> collectSpawns(GameMap map) {
+        List<Position> spawns = new ArrayList<>();
+        spawns.add(map.getPlayerSpawn());
+        spawns.addAll(map.getEnemySpawns());
+        spawns.add(map.getBossSpawn());
+        return spawns;
     }
 
     /**
@@ -136,7 +196,15 @@ public class MapValidator {
      * Dipakai oleh: validate.
      */
     private void checkSpawnOverlaps(GameMap map) throws InvalidMapException {
-        // TODO
+        List<Position> all = collectSpawns(map);
+        all.add(map.getExit());
+        Set<Position> seen = new HashSet<>();
+        for (Position p : all) {
+            // Set.add mengembalikan false kalau posisi itu sudah pernah dimasukkan.
+            if (!seen.add(p)) {
+                throw new InvalidMapException("Ada dua spawn atau exit yang bertumpuk di " + p + ".");
+            }
+        }
     }
 
     /**
@@ -157,7 +225,66 @@ public class MapValidator {
      * Dipakai oleh: validate.
      */
     private boolean hasSolvablePath(GameMap map) {
-        // TODO
+        Position start = map.getPlayerSpawn();
+        // Tahap 1: anggap semua Gate tertutup, lalu cek apakah ada Switch yang bisa dicapai.
+        boolean gatesCanOpen = canReachAnySwitch(map, start);
+        // Tahap 2: kalau Switch bisa dicapai, Gate dianggap bisa dibuka.
+        Predicate<Position> passable = p -> isPassable(map, p, gatesCanOpen);
+        return canReach(map, start, map.getExit(), passable) && canReachBossArena(map, start, passable);
+    }
+
+    /**
+     * Apakah tile p boleh dilewati saat mengecek jalur.
+     * Indestructible Block tidak bisa dilewati. Destructible dan Reinforced dianggap bisa dilewati karena bisa
+     * dihancurkan. Gate bisa dilewati kalau gatesCanOpen true.
+     */
+    private boolean isPassable(GameMap map, Position p, boolean gatesCanOpen) {
+        Tile tile = map.getTile(p);
+        if (tile == null) {
+            return false;
+        }
+        Character block = map.getBlockSpawns().get(p);
+        if (block != null && block == MapLoader.INDESTRUCTIBLE) {
+            return false;
+        }
+        if (tile instanceof GateTile) {
+            return gatesCanOpen || tile.isWalkable();
+        }
+        return tile.isWalkable();
+    }
+
+    private boolean canReachAnySwitch(GameMap map, Position start) {
+        Predicate<Position> gatesClosed = p -> isPassable(map, p, false);
+        for (int y = 0; y < map.getHeight(); y++) {
+            for (int x = 0; x < map.getWidth(); x++) {
+                Position p = new Position(x, y);
+                if (map.getTile(p) instanceof SwitchTile && canReach(map, start, p, gatesClosed)) {
+                    return true;
+                }
+            }
+        }
         return false;
+    }
+
+    /**
+     * Cukup ada jalur ke salah satu tile di kotak arena Leviathan.ARENA_MIN sampai ARENA_MAX.
+     */
+    private boolean canReachBossArena(GameMap map, Position start, Predicate<Position> passable) {
+        for (int y = Leviathan.ARENA_MIN.getY(); y <= Leviathan.ARENA_MAX.getY(); y++) {
+            for (int x = Leviathan.ARENA_MIN.getX(); x <= Leviathan.ARENA_MAX.getX(); x++) {
+                if (canReach(map, start, new Position(x, y), passable)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // findPath mengembalikan list kosong kalau from sama dengan to, jadi kasus itu dicek terpisah.
+    private boolean canReach(GameMap map, Position from, Position to, Predicate<Position> passable) {
+        if (from.equals(to)) {
+            return true;
+        }
+        return !map.findPath(from, to, passable).isEmpty();
     }
 }

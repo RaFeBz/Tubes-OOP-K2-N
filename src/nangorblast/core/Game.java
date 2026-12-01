@@ -3,22 +3,37 @@ package nangorblast.core;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import nangorblast.block.Block;
+import nangorblast.block.DestructibleBlock;
+import nangorblast.block.IndestructibleBlock;
+import nangorblast.block.ReinforcedBlock;
 import nangorblast.bomb.Bomb;
 import nangorblast.bomb.BombFactory;
 import nangorblast.bomb.BombType;
 import nangorblast.bomb.Explosion;
+import nangorblast.enemy.ChaseEnemy;
 import nangorblast.enemy.Enemy;
+import nangorblast.enemy.PatrolEnemy;
+import nangorblast.enemy.boss.BossEnemy;
+import nangorblast.enemy.boss.Leviathan;
 import nangorblast.entity.GameEntity;
 import nangorblast.entity.Player;
 import nangorblast.event.GameEvent;
 import nangorblast.event.GameEventBus;
 import nangorblast.event.GameEventType;
 import nangorblast.input.InputCommand;
+import nangorblast.input.PlayerAction;
 import nangorblast.map.GameMap;
+import nangorblast.map.GateTile;
+import nangorblast.map.MapLoader;
+import nangorblast.map.PatrolRoute;
+import nangorblast.map.SwitchTile;
+import nangorblast.map.Tile;
 import nangorblast.powerup.PowerUp;
+import nangorblast.powerup.PowerUpType;
 
 /**
  * Model utama (MVC): menyimpan seluruh state satu sesi permainan.
@@ -29,6 +44,8 @@ public class Game {
     public static final int NORMAL_ENEMY_COUNT = 5;
     public static final int SINGLE_PLAYER_COUNT = 1;
     public static final int CO_OP_PLAYER_COUNT = 2;
+    // Damage explosion ke Normal Enemy. Normal Enemy punya 1 health, jadi sekali kena langsung kalah.
+    public static final int NORMAL_ENEMY_EXPLOSION_DAMAGE = 1;
 
     private final GameMap currentMap;
     private final int playerCount;
@@ -83,7 +100,102 @@ public class Game {
      * Dipakai oleh: GameController.startGame, Game.restart.
      */
     public void initialize() {
-        // TODO
+        // Semua daftar dikosongkan dulu, supaya method ini aman dipanggil ulang oleh restart.
+        players.clear();
+        enemies.clear();
+        bombs.clear();
+        explosions.clear();
+        blocks.clear();
+        powerUps.clear();
+
+        score.reset();
+        // subscribe menolak listener yang sudah terdaftar, jadi ScoreManager tidak terdaftar dua kali saat restart.
+        eventBus.subscribe(score);
+        timer = START_TIMER;
+
+        closeAllGates();
+        createBlocks();
+        createEnemies();
+        createPlayers();
+        gameState = GameState.PLAYING;
+    }
+
+    /**
+     * Membuat entity block dari posisi block di layout. Simbol D, R, dan # menentukan jenis block-nya (Factory dari map).
+     */
+    private void createBlocks() {
+        for (Map.Entry<Position, Character> entry : currentMap.getBlockSpawns().entrySet()) {
+            Position pos = entry.getKey();
+            char symbol = entry.getValue();
+            switch (symbol) {
+                case MapLoader.DESTRUCTIBLE:
+                    blocks.add(new DestructibleBlock(pos, createHiddenPowerUp(pos)));
+                    break;
+                case MapLoader.REINFORCED:
+                    blocks.add(new ReinforcedBlock(pos));
+                    break;
+                default:
+                    blocks.add(new IndestructibleBlock(pos));
+                    break;
+            }
+        }
+    }
+
+    /**
+     * Power-up tersembunyi dari bagian [hidden_powerup] untuk block di pos, atau null kalau tidak ada.
+     */
+    private PowerUp createHiddenPowerUp(Position pos) {
+        PowerUpType type = currentMap.getPowerUpSpawns().get(pos);
+        if (type == null) {
+            return null;
+        }
+        return new PowerUp(pos, type);
+    }
+
+    /**
+     * Membuat 5 Normal Enemy dari spawn E dan bagian [patrol], lalu boss Leviathan di spawn B.
+     * Enemy tanpa baris patrol dibuat sebagai PatrolEnemy dengan jalur kosong, jadi diam di spawn-nya.
+     */
+    private void createEnemies() {
+        for (Position spawn : currentMap.getEnemySpawns()) {
+            PatrolRoute route = currentMap.getPatrolRoute(spawn);
+            if (route == null) {
+                enemies.add(new PatrolEnemy(spawn, new ArrayList<>()));
+            } else if (route.getType() == PatrolRoute.Type.CHASE) {
+                enemies.add(new ChaseEnemy(spawn, new ArrayList<>(route.getWaypoints())));
+            } else {
+                enemies.add(new PatrolEnemy(spawn, new ArrayList<>(route.getWaypoints())));
+            }
+        }
+        enemies.add(new Leviathan(currentMap.getBossSpawn()));
+    }
+
+    /**
+     * P1 muncul di spawn P. Player berikutnya (co-op) muncul di tile kosong terdekat dari P.
+     * Karena P1 sudah berdiri di P, findRespawnTile otomatis mencari tile lain.
+     */
+    private void createPlayers() {
+        Position spawn = currentMap.getPlayerSpawn();
+        players.add(new Player(spawn));
+        for (int i = 1; i < playerCount; i++) {
+            players.add(new Player(findRespawnTile(spawn)));
+        }
+    }
+
+    /**
+     * Menutup semua Gate di map. Gate OPEN diminta menutup lalu langsung di-update dengan tile kosong.
+     */
+    private void closeAllGates() {
+        for (int y = 0; y < currentMap.getHeight(); y++) {
+            for (int x = 0; x < currentMap.getWidth(); x++) {
+                Tile tile = currentMap.getTile(new Position(x, y));
+                if (tile instanceof GateTile) {
+                    GateTile gate = (GateTile) tile;
+                    gate.requestClose();
+                    gate.update(0.0, false);
+                }
+            }
+        }
     }
 
     /**
@@ -101,7 +213,9 @@ public class Game {
      * Dipakai oleh: GameController.restart (menu pause dan setelah WIN atau LOSE).
      */
     public void restart() {
-        // TODO
+        // initialize sudah mengosongkan semua daftar, membuat ulang entity dari map, menutup Gate,
+        // me-reset score dan timer, lalu mengubah state ke PLAYING. Player dibuat baru, jadi power-up ikut hilang.
+        initialize();
     }
 
     /**
@@ -130,7 +244,37 @@ public class Game {
      * Dipakai oleh: handleCommand (MOVE_UP, MOVE_DOWN, MOVE_LEFT, MOVE_RIGHT).
      */
     public void movePlayer(Player player, Direction d) {
-        // TODO
+        if (player == null || d == null || gameState != GameState.PLAYING || !player.isAlive()) {
+            return;
+        }
+        // Arah hadap tetap berubah walaupun langkahnya nanti ditolak.
+        player.setDirection(d);
+        if (player.getMoveCooldown() > 0.0) {
+            return;
+        }
+        Position target = player.getPosition().move(d);
+        if (!isWalkableForPlayer(target)) {
+            return;
+        }
+        player.move(d);
+
+        // Water Tile memperlambat lewat speedModifier() (polymorphism Tile), tile lain bernilai 1.0.
+        Tile tile = currentMap.getTile(target);
+        double effectiveSpeed = player.getSpeed() * tile.speedModifier();
+        player.setMoveCooldown(1.0 / effectiveSpeed);
+
+        // onEnter hanya dipanggil saat player masuk tile, jadi diam di atas Switch tidak men-toggle Gate.
+        tile.onEnter(player, currentMap);
+        if (tile instanceof SwitchTile) {
+            eventBus.publish(new GameEvent(GameEventType.GATE_TOGGLED, player, target));
+        }
+
+        PowerUp powerUp = getPowerUpAt(target);
+        if (powerUp != null) {
+            powerUp.applyTo(player);
+            powerUp.deactivate();
+            eventBus.publish(new GameEvent(GameEventType.POWERUP_TAKEN, powerUp, target));
+        }
     }
 
     /**
@@ -152,7 +296,21 @@ public class Game {
      * Dipakai oleh: handleCommand (PLACE_BOMB).
      */
     public void placeBomb(Player player) {
-        // TODO: pakai bombFactory.create(...)
+        if (player == null || gameState != GameState.PLAYING || !player.canPlaceBomb()) {
+            return;
+        }
+        Position pos = player.getPosition();
+        if (getBombAt(pos) != null) {
+            return;
+        }
+        BombType type = player.getSelectedBomb();
+        if (type == BombType.REMOTE && !player.isRemoteUnlocked()) {
+            return;
+        }
+        Bomb bomb = bombFactory.create(type, pos, player);
+        bombs.add(bomb);
+        player.onBombPlaced();
+        eventBus.publish(new GameEvent(GameEventType.BOMB_PLACED, bomb, pos));
     }
 
     /**
@@ -170,7 +328,13 @@ public class Game {
      * Dipakai oleh: handleCommand (SELECT_NORMAL, SELECT_PUMPED, SELECT_REMOTE).
      */
     public void selectBomb(Player player, BombType type) {
-        // TODO
+        if (player == null || type == null || !player.isAlive()) {
+            return;
+        }
+        if (type == BombType.REMOTE && !player.isRemoteUnlocked()) {
+            return;
+        }
+        player.setSelectedBomb(type);
     }
 
     /**
@@ -189,7 +353,15 @@ public class Game {
      * Dipakai oleh: handleCommand (DETONATE).
      */
     public void detonateRemote(Player player) {
-        // TODO
+        if (player == null) {
+            return;
+        }
+        for (Bomb b : getBombs()) {
+            if (b.getOwner() == player && b.getType() == BombType.REMOTE) {
+                b.trigger();
+            }
+        }
+        processTriggeredBombs();
     }
 
     /**
@@ -212,7 +384,55 @@ public class Game {
      * Dipakai oleh: GameEngine (input-loop), di dalam synchronized (lock).
      */
     public void handleCommand(InputCommand cmd) {
-        // TODO
+        if (cmd == null || cmd.getAction() == null || cmd.getAction() == PlayerAction.NONE) {
+            return;
+        }
+        if (cmd.getAction() == PlayerAction.PAUSE) {
+            if (gameState == GameState.PLAYING) {
+                gameState = GameState.PAUSED;
+            }
+            return;
+        }
+        if (gameState != GameState.PLAYING) {
+            return;
+        }
+        int index = cmd.getPlayerIndex();
+        if (index < 0 || index >= players.size()) {
+            return;
+        }
+        Player player = players.get(index);
+        switch (cmd.getAction()) {
+            case MOVE_UP:
+                movePlayer(player, Direction.UP);
+                break;
+            case MOVE_DOWN:
+                movePlayer(player, Direction.DOWN);
+                break;
+            case MOVE_LEFT:
+                movePlayer(player, Direction.LEFT);
+                break;
+            case MOVE_RIGHT:
+                movePlayer(player, Direction.RIGHT);
+                break;
+            case PLACE_BOMB:
+                placeBomb(player);
+                break;
+            case SELECT_NORMAL:
+                selectBomb(player, BombType.NORMAL);
+                break;
+            case SELECT_PUMPED:
+                selectBomb(player, BombType.PUMPED);
+                break;
+            case SELECT_REMOTE:
+                selectBomb(player, BombType.REMOTE);
+                break;
+            case DETONATE:
+                detonateRemote(player);
+                break;
+            default:
+                // Tombol menu (MENU_0 sampai MENU_4) diurus GameController, bukan di sini.
+                break;
+        }
     }
 
     /**
@@ -230,7 +450,27 @@ public class Game {
      * Dipakai oleh: GameEngine (enemy-loop), di dalam synchronized (lock).
      */
     public void updateEnemies(double dt) {
-        // TODO
+        if (gameState != GameState.PLAYING) {
+            return;
+        }
+        // Polymorphism: PatrolEnemy, ChaseEnemy, dan Leviathan masing-masing punya update sendiri.
+        for (Enemy e : getEnemies()) {
+            e.update(dt, this);
+        }
+        checkEnemyContact();
+    }
+
+    /**
+     * Enemy atau boss yang berada di tile yang sama dengan player hidup memberi damage. Source-nya objek enemy itu.
+     */
+    private void checkEnemyContact() {
+        for (Enemy e : getEnemies()) {
+            for (Player p : players) {
+                if (p.isAlive() && p.getPosition().equals(e.getPosition())) {
+                    damagePlayer(p, e);
+                }
+            }
+        }
     }
 
     /**
@@ -262,9 +502,51 @@ public class Game {
             return;
         }
         updateTimer(dt);
-        // TODO (PIC F01, F02, F03): update player, fuse bomb, chain explosion, dan removeInactive.
+        for (Player p : players) {
+            p.update(dt, this);
+        }
+        // Explosion yang sudah ada di-update dulu (durasi 0,5 detik), baru fuse bomb berjalan.
+        for (Explosion e : getExplosions()) {
+            e.update(dt, this);
+        }
+        for (Bomb b : getBombs()) {
+            b.update(dt, this);
+        }
+        processTriggeredBombs();
         currentMap.updateGates(dt, collectOccupiedPositions());
-        checkGameOver();
+        removeInactiveEntities();
+        // damagePlayer bisa sudah mengubah state ke LOSE di siklus ini, jadi event akhir tidak dikirim dua kali.
+        if (gameState == GameState.PLAYING) {
+            checkGameOver();
+        }
+    }
+
+    /**
+     * Meledakkan semua bomb yang triggered, termasuk bomb yang ikut ter-trigger karena chain.
+     * Loop pasti berhenti: setiap bomb hanya bisa meledak sekali, dan bomb yang sudah meledak tidak aktif lagi.
+     */
+    private void processTriggeredBombs() {
+        boolean foundTriggered = true;
+        while (foundTriggered) {
+            foundTriggered = false;
+            for (Bomb b : getBombs()) {
+                if (b.isTriggered() && !b.isExploded()) {
+                    explodeBomb(b);
+                    foundTriggered = true;
+                }
+            }
+        }
+    }
+
+    /**
+     * Membuang entity yang sudah tidak aktif dari semua daftar, di akhir siklus update.
+     */
+    private void removeInactiveEntities() {
+        enemies.removeInactive();
+        bombs.removeInactive();
+        explosions.removeInactive();
+        blocks.removeInactive();
+        powerUps.removeInactive();
     }
 
     /**
@@ -343,7 +625,21 @@ public class Game {
      * Dipakai oleh: explodeBomb, Explosion.update, AttackPattern.execute, Bubble.update, updateEnemies (kontak).
      */
     public void damagePlayer(Player p, Object source) {
-        // TODO
+        if (p == null) {
+            return;
+        }
+        if (!p.takeDamage(source)) {
+            return;
+        }
+        eventBus.publish(new GameEvent(GameEventType.PLAYER_DAMAGED, p, p.getPosition()));
+        if (p.isAlive()) {
+            respawnPlayer(p);
+            return;
+        }
+        eventBus.publish(new GameEvent(GameEventType.PLAYER_DIED, p, p.getPosition()));
+        if (gameState == GameState.PLAYING) {
+            checkGameOver();
+        }
     }
 
     /**
@@ -364,7 +660,19 @@ public class Game {
      * Dipakai oleh: explodeBomb, Explosion.update.
      */
     public void damageEnemy(Enemy e, int amount) {
-        // TODO
+        if (e == null || !e.isActive()) {
+            return;
+        }
+        // Boss yang tidak vulnerable mengabaikan damage di takeDamage-nya sendiri.
+        e.takeDamage(amount);
+        if (e.isActive()) {
+            return;
+        }
+        GameEventType type = GameEventType.ENEMY_KILLED;
+        if (e instanceof BossEnemy) {
+            type = GameEventType.BOSS_KILLED;
+        }
+        eventBus.publish(new GameEvent(type, e, e.getPosition()));
     }
 
     /**
@@ -383,7 +691,18 @@ public class Game {
      * Dipakai oleh: explodeBomb.
      */
     public void destroyBlock(Block b) {
-        // TODO
+        if (b == null || !b.isActive()) {
+            return;
+        }
+        b.destroy();
+        eventBus.publish(new GameEvent(GameEventType.BLOCK_DESTROYED, b, b.getPosition()));
+        if (b instanceof DestructibleBlock) {
+            PowerUp powerUp = ((DestructibleBlock) b).spawnPowerUp();
+            if (powerUp != null) {
+                powerUps.add(powerUp);
+                eventBus.publish(new GameEvent(GameEventType.POWERUP_SPAWNED, powerUp, powerUp.getPosition()));
+            }
+        }
     }
 
     /**
@@ -408,7 +727,55 @@ public class Game {
      * Dipakai oleh: updateBombsAndMap untuk setiap bomb yang triggered, detonateRemote.
      */
     public void explodeBomb(Bomb b) {
-        // TODO
+        if (b == null) {
+            return;
+        }
+        Explosion explosion = b.explode();
+        if (explosion == null) {
+            return;
+        }
+        explosion.spread(currentMap, getBlocks());
+        explosions.add(explosion);
+
+        for (Position tile : explosion.getAffectedTiles()) {
+            hitEntitiesAt(tile, explosion, b);
+        }
+        for (Block block : explosion.getHitBlocks()) {
+            destroyBlock(block);
+        }
+
+        Player owner = b.getOwner();
+        if (owner != null) {
+            owner.onBombExploded();
+        }
+        eventBus.publish(new GameEvent(GameEventType.BOMB_EXPLODED, b, b.getPosition()));
+    }
+
+    /**
+     * Memproses semua yang berdiri di satu tile ledakan: player kena damage, enemy dan boss kena damage,
+     * dan bomb lain di-trigger (chain). Power-up tidak terkena.
+     */
+    private void hitEntitiesAt(Position tile, Explosion explosion, Bomb source) {
+        for (Player p : players) {
+            if (p.isAlive() && p.getPosition().equals(tile)) {
+                damagePlayer(p, explosion);
+            }
+        }
+        for (Enemy e : getEnemies()) {
+            if (e.getPosition().equals(tile)) {
+                if (e instanceof BossEnemy) {
+                    damageEnemy(e, source.getBossDamage());
+                } else {
+                    damageEnemy(e, NORMAL_ENEMY_EXPLOSION_DAMAGE);
+                }
+            }
+        }
+        for (Bomb other : getBombs()) {
+            if (other != source && other.getPosition().equals(tile)) {
+                // trigger() sendiri menolak bomb yang sudah triggered, jadi chain tidak dipicu ulang.
+                other.trigger();
+            }
+        }
     }
 
     /**
@@ -500,8 +867,7 @@ public class Game {
      * Dipakai oleh: movePlayer.
      */
     public boolean isWalkableForPlayer(Position p) {
-        // TODO
-        return false;
+        return isFreeOfObstacles(p);
     }
 
     /**
@@ -521,8 +887,56 @@ public class Game {
      * Dipakai oleh: NormalEnemy.patrol, ChaseEnemy, BossEnemy (gerak saat COOLDOWN), Enemy.move.
      */
     public boolean isWalkableForEnemy(Position p) {
-        // TODO
-        return false;
+        // Aturannya sama dengan player. Player memang tidak dihitung sebagai penghalang di isFreeOfObstacles,
+        // jadi enemy boleh masuk ke tile player lalu memberi damage lewat kontak.
+        return isFreeOfObstacles(p);
+    }
+
+    /**
+     * True kalau p di dalam map, tile-nya bisa dilalui (bukan Gate CLOSED), dan tidak ada block aktif,
+     * bomb aktif, Normal Enemy, atau boss di p. Player tidak dihitung sebagai penghalang.
+     */
+    private boolean isFreeOfObstacles(Position p) {
+        if (p == null || !currentMap.isWalkable(p)) {
+            return false;
+        }
+        return getBlockAt(p) == null && getBombAt(p) == null && getEnemyAt(p) == null;
+    }
+
+    /**
+     * Bomb aktif di posisi p, atau null kalau tidak ada.
+     */
+    public Bomb getBombAt(Position p) {
+        for (Bomb b : getBombs()) {
+            if (b.getPosition().equals(p)) {
+                return b;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Normal Enemy atau boss yang masih aktif di posisi p, atau null kalau tidak ada.
+     */
+    public Enemy getEnemyAt(Position p) {
+        for (Enemy e : getEnemies()) {
+            if (e.getPosition().equals(p)) {
+                return e;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Power-up yang masih ada di map di posisi p, atau null kalau tidak ada.
+     */
+    public PowerUp getPowerUpAt(Position p) {
+        for (PowerUp powerUp : getPowerUps()) {
+            if (powerUp.getPosition().equals(p)) {
+                return powerUp;
+            }
+        }
+        return null;
     }
 
     /**
@@ -537,7 +951,11 @@ public class Game {
      * Dipakai oleh: isWalkableForPlayer, isWalkableForEnemy, placeBomb.
      */
     public Block getBlockAt(Position p) {
-        // TODO
+        for (Block b : getBlocks()) {
+            if (b.getPosition().equals(p)) {
+                return b;
+            }
+        }
         return null;
     }
 
@@ -558,8 +976,39 @@ public class Game {
      * Dipakai oleh: respawnPlayer, initialize (posisi player 2 di co-op).
      */
     public Position findRespawnTile(Position spawn) {
-        // TODO
-        return spawn;
+        return findRespawnTile(spawn, null);
+    }
+
+    /**
+     * Sama dengan findRespawnTile(spawn), tapi player ignored tidak dihitung sebagai penghalang.
+     * Dipakai saat respawn, supaya player yang sedang respawn tidak menghalangi dirinya sendiri.
+     */
+    private Position findRespawnTile(Position spawn, Player ignored) {
+        if (spawn == null) {
+            return null;
+        }
+        // BFS dari GameMap (kontrak no. 7). Lambda ini menentukan tile mana yang dianggap kosong.
+        Position tile = currentMap.nearestWalkable(spawn, pos -> isFreeForRespawn(pos, ignored));
+        if (tile == null) {
+            GameLogger.getInstance().warning("Tidak ada tile kosong untuk respawn, player ditaruh di spawn " + spawn);
+            return spawn;
+        }
+        return tile;
+    }
+
+    /**
+     * Tile kosong untuk respawn: bisa dilalui player dan tidak ditempati player hidup lain.
+     */
+    private boolean isFreeForRespawn(Position pos, Player ignored) {
+        if (!isWalkableForPlayer(pos)) {
+            return false;
+        }
+        for (Player other : players) {
+            if (other != ignored && other.isAlive() && other.getPosition().equals(pos)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -577,7 +1026,13 @@ public class Game {
      * Dipakai oleh: damagePlayer.
      */
     public void respawnPlayer(Player player) {
-        // TODO
+        if (player == null || !player.isAlive()) {
+            return;
+        }
+        Position tile = findRespawnTile(player.getSpawn(), player);
+        player.respawn(tile);
+        player.clearDamageSources();
+        eventBus.publish(new GameEvent(GameEventType.PLAYER_RESPAWNED, player, tile));
     }
 
     /**
@@ -598,8 +1053,23 @@ public class Game {
      * Dipakai oleh: ChaseEnemy, BossEnemy (mengunci target saat warning dan bergerak saat cooldown).
      */
     public Player getNearestAlivePlayer(Position pos) {
-        // TODO
-        return null;
+        if (pos == null) {
+            return null;
+        }
+        Player nearest = null;
+        int bestDistance = Integer.MAX_VALUE;
+        for (Player p : players) {
+            if (!p.isAlive()) {
+                continue;
+            }
+            int distance = pos.distanceTo(p.getPosition());
+            // Pakai '<' (bukan '<='), jadi kalau jaraknya sama, player dengan index lebih kecil (P1) yang dipilih.
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                nearest = p;
+            }
+        }
+        return nearest;
     }
 
     public List<Player> getPlayers() {
