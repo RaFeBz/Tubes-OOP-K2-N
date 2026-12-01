@@ -1,7 +1,9 @@
 package nangorblast.core;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import nangorblast.block.Block;
 import nangorblast.bomb.Bomb;
@@ -9,8 +11,11 @@ import nangorblast.bomb.BombFactory;
 import nangorblast.bomb.BombType;
 import nangorblast.bomb.Explosion;
 import nangorblast.enemy.Enemy;
+import nangorblast.entity.GameEntity;
 import nangorblast.entity.Player;
+import nangorblast.event.GameEvent;
 import nangorblast.event.GameEventBus;
+import nangorblast.event.GameEventType;
 import nangorblast.input.InputCommand;
 import nangorblast.map.GameMap;
 import nangorblast.powerup.PowerUp;
@@ -238,9 +243,11 @@ public class Game {
      * - Update Gate lewat GameMap.updateGates dengan posisi yang sedang ditempati player, enemy, dan bomb,
      *   supaya Gate yang pendingClose baru menutup saat tile-nya kosong.
      * - Buang entity yang tidak aktif (EntityManager.removeInactive).
-     * - Cek isWin dan isLose. Kalau WIN, tambahkan bonus lewat ScoreManager.addWinBonus (100 per nyawa tersisa,
-     *   10 per detik timer tersisa), set gameState WIN, lalu kirim GAME_WON. Kalau LOSE, set gameState LOSE
-     *   lalu kirim GAME_LOST.
+     * - Cek isWin dan isLose. Kalau WIN, set gameState WIN lalu kirim GAME_WON dengan source this:
+     *   eventBus.publish(new GameEvent(GameEventType.GAME_WON, this, posisi player di exit)).
+     *   ScoreManager yang menambah bonus (100 per sisa nyawa, 10 per detik sisa timer) dengan membaca Game ini.
+     *   Jangan menambah bonus sendiri di sini, supaya tidak dihitung dua kali (F08).
+     *   Kalau LOSE, set gameState LOSE lalu kirim GAME_LOST.
      * - Hanya berjalan saat gameState PLAYING.
      * Kondisi gagal:
      * - gameState bukan PLAYING: tidak melakukan apa-apa, jadi timer dan fuse berhenti saat PAUSED.
@@ -251,7 +258,69 @@ public class Game {
      * Dipakai oleh: GameEngine (bomb-map-loop), di dalam synchronized (lock).
      */
     public void updateBombsAndMap(double dt) {
-        // TODO
+        if (gameState != GameState.PLAYING) {
+            return;
+        }
+        updateTimer(dt);
+        // TODO (PIC F01, F02, F03): update player, fuse bomb, chain explosion, dan removeInactive.
+        currentMap.updateGates(dt, collectOccupiedPositions());
+        checkGameOver();
+    }
+
+    /**
+     * Mengumpulkan posisi player hidup, enemy, dan bomb. Gate yang pendingClose baru menutup kalau tile-nya
+     * tidak ada di kumpulan ini (F07).
+     */
+    private Set<Position> collectOccupiedPositions() {
+        Set<Position> occupied = new HashSet<>();
+        for (Player p : players) {
+            if (p.isAlive()) {
+                addPosition(occupied, p);
+            }
+        }
+        addPositions(occupied, getEnemies());
+        addPositions(occupied, getBombs());
+        return occupied;
+    }
+
+    /**
+     * Daftar null dilewati, karena EntityManager.getActive bisa mengembalikan null selama belum diisi PIC-nya.
+     */
+    private void addPositions(Set<Position> occupied, List<? extends GameEntity> entities) {
+        if (entities == null) {
+            return;
+        }
+        for (GameEntity entity : entities) {
+            addPosition(occupied, entity);
+        }
+    }
+
+    private void addPosition(Set<Position> occupied, GameEntity entity) {
+        if (entity != null && entity.getPosition() != null) {
+            occupied.add(entity.getPosition());
+        }
+    }
+
+    /**
+     * Mengurangi timer sebesar dt detik, tanpa turun di bawah 0 (F09).
+     */
+    private void updateTimer(double dt) {
+        timer = Math.max(0.0, timer - dt);
+    }
+
+    /**
+     * Mengubah gameState menjadi WIN atau LOSE kalau kondisinya terpenuhi, lalu mengirim event-nya (F09).
+     * WIN dicek lebih dulu, jadi player yang mencapai exit tepat saat timer habis tetap menang.
+     * Bonus score WIN dihitung ScoreManager dari event GAME_WON, bukan di sini (F08).
+     */
+    private void checkGameOver() {
+        if (isWin()) {
+            gameState = GameState.WIN;
+            eventBus.publish(new GameEvent(GameEventType.GAME_WON, this, currentMap.getExit()));
+        } else if (isLose()) {
+            gameState = GameState.LOSE;
+            eventBus.publish(new GameEvent(GameEventType.GAME_LOST, this, null));
+        }
     }
 
     /**
@@ -281,8 +350,10 @@ public class Game {
      * Memberi damage ke enemy atau boss dan menangani akibatnya (satu-satunya jalur damage ke enemy).
      * Aturan (F05, kontrak no. 14):
      * - Panggil e.takeDamage(amount). Untuk boss, damage hanya masuk kalau boss sedang vulnerable.
-     * - Kalau enemy mati, kirim event ENEMY_KILLED (Normal Enemy) atau BOSS_KILLED (boss).
-     *   ScoreManager menambah score lewat event itu (100 untuk Normal Enemy, 500 untuk boss).
+     * - Kalau enemy mati, kirim event ENEMY_KILLED (Normal Enemy) atau BOSS_KILLED (boss) dengan source = enemy
+     *   yang mati: eventBus.publish(new GameEvent(GameEventType.ENEMY_KILLED, e, e.getPosition())).
+     * - ScoreManager menambah score sebesar e.getScoreValue() dari source event itu (100 untuk Normal Enemy,
+     *   500 untuk Leviathan). Event dengan source selain Enemy tidak menambah score.
      * Kondisi gagal:
      * - Enemy sudah tidak aktif: tidak melakukan apa-apa.
      * - Boss tidak vulnerable: health tidak berubah dan tidak ada event.
@@ -354,7 +425,25 @@ public class Game {
      * Dipakai oleh: updateBombsAndMap.
      */
     public boolean isWin() {
-        // TODO
+        // Cek player di exit lebih dulu: tanpa player di exit, daftar musuh tidak perlu diperiksa.
+        if (!isAlivePlayerAtExit()) {
+            return false;
+        }
+        for (Enemy e : getEnemies()) {
+            if (e.isActive()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean isAlivePlayerAtExit() {
+        Position exit = currentMap.getExit();
+        for (Player p : players) {
+            if (p.isAlive() && p.getPosition().equals(exit)) {
+                return true;
+            }
+        }
         return false;
     }
 
@@ -371,8 +460,26 @@ public class Game {
      * Dipakai oleh: updateBombsAndMap, damagePlayer.
      */
     public boolean isLose() {
-        // TODO
-        return false;
+        if (timer <= 0.0) {
+            return true;
+        }
+        return areAllPlayersDead();
+    }
+
+    /**
+     * True kalau ada player dan semuanya sudah kehabisan nyawa. Daftar player kosong (game belum
+     * di-initialize) tidak dianggap kalah.
+     */
+    private boolean areAllPlayersDead() {
+        if (players.isEmpty()) {
+            return false;
+        }
+        for (Player p : players) {
+            if (p.isAlive()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
