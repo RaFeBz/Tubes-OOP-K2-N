@@ -112,7 +112,7 @@ src/nangorblast/
     Kecepatan gelembung Bubble Attack tidak memakai konstanta tetap, tetapi dihitung supaya gelembung tiba tepat di akhir 0,75 detik (kontrak no. 15). `Bubble.SPEED` boleh dihapus.
 
     Angka ini boleh disetel ulang saat testing, asal diubah di konstanta dan dikabari di grup.
-13. **Input P1 dan P2.** `PlayerAction` tidak membedakan player. `InputHandler.nextAction()` mengembalikan `InputCommand` (package `input`) berisi `int playerIndex` (0 untuk P1, 1 untuk P2) dan `PlayerAction action`. Kalau tidak ada input, kembalikan `null` atau command dengan `PlayerAction.NONE`. Aksi menu dan pause tidak terikat player, jadi `playerIndex`-nya 0.
+13. **Input P1 dan P2.** `PlayerAction` tidak membedakan player. `InputHandler.nextAction()` mengembalikan `InputCommand` (package `input`) berisi `int playerIndex` (0 untuk P1, 1 untuk P2) dan `PlayerAction action`. Kalau tidak ada tombol yang ditekan, kembalikan `null`. Tombol yang tidak dikenal (termasuk tombol panah) menghasilkan command dengan `PlayerAction.NONE`, supaya menu bisa memunculkan pesan error. Aksi menu dan pause tidak terikat player, jadi `playerIndex`-nya 0.
 
 14. **Keputusan desain alur game (menjawab semua `TANYAKAN` di skeleton).**
     - **Event hanya dikirim oleh `Game`.** Method entity yang tidak menerima `Game` (misalnya `Player.takeDamage`, `Enemy.takeDamage`, `Block.destroy`, `Bomb.explode`) tidak mengirim event. Method itu cukup mengubah state-nya sendiri dan mengembalikan hasil (`boolean` atau objek). `Game` yang memanggilnya, lalu mengirim event.
@@ -140,7 +140,7 @@ src/nangorblast/
 15. **Keputusan lanjutan (menjawab semua `BELUM DIATUR`).**
     - **Aturan umum:** detail kecil yang hanya berpengaruh di dalam satu fitur boleh diputuskan sendiri oleh PIC-nya. Tulis keputusannya di Javadoc method itu dan kabari grup. Yang menyangkut class milik orang lain wajib ditambahkan ke AGENTS.md dulu.
     - **Pembagian kerja `GameEngine` dan `Game`:** `GameEngine` tidak berisi aturan game. Setiap loop hanya memanggil method `Game` di dalam lock:
-      - `input-loop`: `game.handleCommand(InputCommand cmd)`
+      - `input-loop`: `game.handleCommand(InputCommand cmd)`. PAUSE ditangani `GameEngine` sendiri lewat `pause()` (bagian F09) dan tidak diteruskan ke `Game`. NONE tidak diteruskan sama sekali.
       - `enemy-loop`: `game.updateEnemies(double dt)`
       - `bomb-map-loop`: `game.updateBombsAndMap(double dt)`, termasuk mengurangi timer, mengurus explosion, mengurus Gate, dan mengecek WIN/LOSE
       - `render-loop`: `frame = view.buildFrame(game)` di dalam lock, lalu `view.showFrame(frame)` di luar lock
