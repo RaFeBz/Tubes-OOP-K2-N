@@ -13,6 +13,8 @@ public abstract class Bomb extends GameEntity {
     protected Player owner;
     protected BombType type;
     protected double fuseTime;
+    // Sisa fuse dalam detik. Diisi subclass di constructor, lalu berkurang di tickFuse.
+    protected double fuseTimer;
     protected int blastRange;
     protected boolean triggered;
     protected boolean exploded;
@@ -41,7 +43,25 @@ public abstract class Bomb extends GameEntity {
      * Dipakai oleh: subclass saat fuse habis, Game.explodeBomb (chain), Game.detonateRemote.
      */
     public void trigger() {
-        // TODO
+        if (triggered || exploded) {
+            return;
+        }
+        triggered = true;
+    }
+
+    /**
+     * Mengurangi sisa fuse sebesar dt detik, lalu men-trigger bomb saat fuse habis.
+     * Dipakai NormalBomb dan PumpedBomb supaya logika fuse tidak ditulis dua kali.
+     */
+    protected void tickFuse(double dt) {
+        if (triggered || exploded) {
+            return;
+        }
+        fuseTimer -= dt;
+        if (fuseTimer <= 0.0) {
+            fuseTimer = 0.0;
+            trigger();
+        }
     }
 
     public boolean isTriggered() {
@@ -67,8 +87,13 @@ public abstract class Bomb extends GameEntity {
      * Dipakai oleh: Game.explodeBomb.
      */
     public Explosion explode() {
-        // TODO
-        return null;
+        if (exploded) {
+            return null;
+        }
+        triggered = true;
+        exploded = true;
+        deactivate();
+        return new Explosion(this);
     }
 
     /**
@@ -86,6 +111,10 @@ public abstract class Bomb extends GameEntity {
 
     public double getFuseTime() {
         return fuseTime;
+    }
+
+    public double getFuseTimer() {
+        return fuseTimer;
     }
 
     public int getBlastRange() {
