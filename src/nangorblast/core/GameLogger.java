@@ -1,5 +1,11 @@
 package nangorblast.core;
 
+import java.io.File;
+import java.io.IOException;
+import java.util.logging.FileHandler;
+import java.util.logging.Formatter;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 
 /**
@@ -19,20 +25,21 @@ public class GameLogger {
 
     /**
      * Constructor private supaya objek GameLogger hanya bisa didapat lewat getInstance().
-     * Aturan (kontrak no. 5):
-     * - Siapkan java.util.logging.Logger yang menulis ke LOG_FILE, bukan ke console.
-     * - Buat folder LOG_DIRECTORY kalau belum ada.
-     * - Setiap baris log mencantumkan nama thread (Thread.currentThread().getName()).
-     * Kondisi gagal:
-     * - PIC memutuskan: kalau file log tidak bisa dibuat (IOException), lempar IllegalStateException dengan
-     *   pesan "File log tidak bisa dibuat" dan IOException-nya sebagai cause (chained exception).
-     *   Exception tidak boleh ditelan.
-     * Contoh:
-     * - Setelah game berjalan, logs/game.log berisi baris seperti "[enemy-loop] INFO: Enemy di (11,2) mengejar P1".
+     * Logger menulis ke LOG_FILE (ditambahkan di akhir file), tidak ke console.
+     * Kalau file log tidak bisa dibuat, melempar IllegalStateException dengan IOException sebagai cause.
      */
     private GameLogger() {
         this.logger = Logger.getLogger(LOGGER_NAME);
-        // TODO: pasang FileHandler ke LOG_FILE dan matikan output ke console
+        // Matikan handler bawaan yang mencetak ke console.
+        logger.setUseParentHandlers(false);
+        new File(LOG_DIRECTORY).mkdirs();
+        try {
+            FileHandler handler = new FileHandler(LOG_FILE, true);
+            handler.setFormatter(new LineFormatter());
+            logger.addHandler(handler);
+        } catch (IOException e) {
+            throw new IllegalStateException("File log tidak bisa dibuat: " + LOG_FILE, e);
+        }
     }
 
     /**
@@ -43,45 +50,54 @@ public class GameLogger {
     }
 
     /**
-     * Menulis pesan informasi ke log, diawali nama thread pemanggil.
-     * Aturan (kontrak no. 5):
-     * - Format: "[nama-thread] pesan".
-     * Kondisi gagal:
-     * - message null: tidak melakukan apa-apa.
-     * Contoh:
-     * - Dari thread bomb-map-loop, info("Bomb meledak di (3,5)"): log berisi "[bomb-map-loop] Bomb meledak di (3,5)".
-     * Dipakai oleh: listener event, Game, MapLoader, dan class lain yang perlu mencatat kejadian.
+     * Menulis pesan informasi ke log dengan format "[nama-thread] pesan". message null diabaikan.
      */
     public void info(String message) {
-        // TODO
+        if (message == null) {
+            return;
+        }
+        logger.log(Level.INFO, withThreadName(message));
     }
 
     /**
-     * Menulis peringatan ke log, diawali nama thread pemanggil.
-     * Aturan (kontrak no. 5):
-     * - Format sama dengan info, tapi level WARNING.
-     * Kondisi gagal:
-     * - message null: tidak melakukan apa-apa.
-     * Contoh:
-     * - Game.findRespawnTile tidak menemukan tile kosong: warning("Tidak ada tile kosong untuk respawn P1").
-     * Dipakai oleh: Game.findRespawnTile dan class lain.
+     * Menulis peringatan ke log dengan format "[nama-thread] pesan". message null diabaikan.
      */
     public void warning(String message) {
-        // TODO
+        if (message == null) {
+            return;
+        }
+        logger.log(Level.WARNING, withThreadName(message));
     }
 
     /**
-     * Menulis error beserta exception penyebabnya ke log.
-     * Aturan (kontrak no. 5, materi 12):
-     * - Format sama dengan info, level SEVERE, dan stack trace cause ikut tercatat.
-     * - Dipakai saat exception sudah ditangani tapi tetap perlu dicatat, supaya exception tidak ditelan diam-diam.
-     * Kondisi gagal:
-     * - message null: tidak melakukan apa-apa.
-     * Contoh:
-     * - MapLoader gagal membaca file: error("Map tidak valid", e).
-     * Dipakai oleh: GameController saat menampilkan error ke pemain.
+     * Menulis error beserta exception penyebabnya, supaya exception yang sudah ditangani tetap tercatat.
+     * message null diabaikan.
      */
     public void error(String message, Throwable cause) {
-        // TODO
+        if (message == null) {
+            return;
+        }
+        logger.log(Level.SEVERE, withThreadName(message), cause);
+    }
+
+    private String withThreadName(String message) {
+        return "[" + Thread.currentThread().getName() + "] " + message;
+    }
+
+    /**
+     * Format satu baris per log: "LEVEL: pesan", ditambah nama exception kalau ada.
+     */
+    private static class LineFormatter extends Formatter {
+
+        @Override
+        public String format(LogRecord record) {
+            StringBuilder sb = new StringBuilder();
+            sb.append(record.getLevel().getName()).append(": ").append(record.getMessage());
+            if (record.getThrown() != null) {
+                sb.append(" | ").append(record.getThrown());
+            }
+            sb.append(System.lineSeparator());
+            return sb.toString();
+        }
     }
 }

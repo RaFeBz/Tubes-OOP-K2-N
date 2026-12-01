@@ -13,7 +13,11 @@ public class FloorTile extends Tile {
 
     @Override
     public boolean isWalkable() {
-        // TODO
         return true;
+    }
+
+    @Override
+    public char getSymbol() {
+        return MapLoader.FLOOR;
     }
 }
