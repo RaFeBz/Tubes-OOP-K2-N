@@ -5,6 +5,7 @@ import nangorblast.core.GameLogger;
 import nangorblast.core.GameState;
 import nangorblast.input.InputCommand;
 import nangorblast.input.InputHandler;
+import nangorblast.input.RepeatableInput;
 import nangorblast.input.PlayerAction;
 import nangorblast.view.GameView;
 
@@ -20,6 +21,8 @@ public class GameEngine {
     public static final String RENDER_THREAD_NAME = "render-loop";
     // Jeda tidur setiap loop dalam milidetik (sekitar 20 siklus per detik).
     public static final long LOOP_INTERVAL_MILLIS = 50;
+    // Jeda khusus input-loop, lebih pendek supaya tombol terasa responsif.
+    public static final long INPUT_INTERVAL_MILLIS = 10;
     public static final double NANOS_PER_SECOND = 1_000_000_000.0;
 
     private final Game game;
@@ -190,9 +193,9 @@ public class GameEngine {
     /**
      * Tidur satu siklus di luar lock. Mengembalikan false kalau thread di-interrupt, yang artinya loop harus berakhir.
      */
-    private boolean sleepOneTick() {
+    private boolean sleepOneTick(long intervalMillis) {
         try {
-            Thread.sleep(LOOP_INTERVAL_MILLIS);
+            Thread.sleep(intervalMillis);
             return true;
         } catch (InterruptedException e) {
             // Interrupt dari stop() adalah sinyal berhenti (materi 13-2), jadi loop diakhiri.
@@ -216,7 +219,7 @@ public class GameEngine {
      * - Baca input.nextAction() di luar lock, karena membaca tombol bisa menunggu.
      * - PAUSE memanggil pause() milik engine (F09). NONE tidak diteruskan. Aksi lain dijalankan lewat
      *   game.handleCommand(cmd) di dalam synchronized (lock).
-     * - Thread.sleep(LOOP_INTERVAL_MILLIS) di luar lock. InterruptedException berarti loop berakhir.
+     * - Thread.sleep(INPUT_INTERVAL_MILLIS) di luar lock. InterruptedException berarti loop berakhir.
      * Kondisi gagal:
      * - nextAction() mengembalikan null: tidak ada yang dijalankan di siklus itu.
      * - Semua tombol yang sudah tersedia diproses dalam satu siklus, supaya tombol yang ditahan tidak menumpuk.
@@ -228,13 +231,28 @@ public class GameEngine {
 
         @Override
         public void run() {
-            while (!Thread.currentThread().isInterrupted()) {
-                if (isPlaying()) {
-                    processPendingInput();
+            try {
+                while (!Thread.currentThread().isInterrupted()) {
+                    boolean playing = isPlaying();
+                    setRepeat(playing);
+                    if (playing) {
+                        processPendingInput();
+                    }
+                    if (!sleepOneTick(INPUT_INTERVAL_MILLIS)) {
+                        return;
+                    }
                 }
-                if (!sleepOneTick()) {
-                    return;
-                }
+            } finally {
+                setRepeat(false);
+            }
+        }
+
+        /**
+         * Menyalakan pengulangan tombol yang ditahan hanya saat PLAYING, dan hanya kalau input mendukungnya (GUI).
+         */
+        private void setRepeat(boolean enabled) {
+            if (input instanceof RepeatableInput) {
+                ((RepeatableInput) input).setRepeatEnabled(enabled);
             }
         }
 
@@ -301,7 +319,7 @@ public class GameEngine {
         public void run() {
             long last = System.nanoTime();
             while (!Thread.currentThread().isInterrupted()) {
-                if (!sleepOneTick()) {
+                if (!sleepOneTick(LOOP_INTERVAL_MILLIS)) {
                     return;
                 }
                 long now = System.nanoTime();
@@ -334,7 +352,7 @@ public class GameEngine {
         public void run() {
             long last = System.nanoTime();
             while (!Thread.currentThread().isInterrupted()) {
-                if (!sleepOneTick()) {
+                if (!sleepOneTick(LOOP_INTERVAL_MILLIS)) {
                     return;
                 }
                 long now = System.nanoTime();
@@ -388,7 +406,7 @@ public class GameEngine {
                 if (showPauseMenu) {
                     view.showPauseMenu();
                 }
-                if (!sleepOneTick()) {
+                if (!sleepOneTick(LOOP_INTERVAL_MILLIS)) {
                     return;
                 }
             }

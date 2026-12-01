@@ -55,9 +55,15 @@ public class SwingView implements GameView {
     private void createWindow() {
         panel = new GamePanel();
         panel.addKeyListener(input);
+        panel.addFocusListener(input);
         window = new JFrame(WINDOW_TITLE);
         window.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         window.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowDeactivated(WindowEvent e) {
+                input.clearHeldKeys();
+            }
+
             @Override
             public void windowClosing(WindowEvent e) {
                 controllerThread.interrupt();
