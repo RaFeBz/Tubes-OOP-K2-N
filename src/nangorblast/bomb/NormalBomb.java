@@ -16,6 +16,7 @@ public class NormalBomb extends Bomb {
         super(pos, owner, blastRange);
         this.type = BombType.NORMAL;
         this.fuseTime = FUSE_TIME;
+        this.fuseTimer = FUSE_TIME;
     }
 
     /**
@@ -33,7 +34,7 @@ public class NormalBomb extends Bomb {
      */
     @Override
     public void update(double dt, Game game) {
-        // TODO
+        tickFuse(dt);
     }
 
     @Override

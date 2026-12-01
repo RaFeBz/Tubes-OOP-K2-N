@@ -30,7 +30,8 @@ public class PumpedBomb extends Bomb {
         super(pos, owner, blastRange);
         this.type = BombType.PUMPED;
         this.fuseTime = FUSE_TIME;
-        // TODO: hitung range = min(blastRange + EXTRA_RANGE, MAX_RANGE)
+        this.fuseTimer = FUSE_TIME;
+        this.blastRange = Math.min(blastRange + EXTRA_RANGE, MAX_RANGE);
     }
 
     /**
@@ -47,7 +48,7 @@ public class PumpedBomb extends Bomb {
      */
     @Override
     public void update(double dt, Game game) {
-        // TODO
+        tickFuse(dt);
     }
 
     @Override
