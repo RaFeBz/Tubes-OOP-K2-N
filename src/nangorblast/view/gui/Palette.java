@@ -4,65 +4,142 @@ import java.awt.Color;
 
 /**
  * Kumpulan warna tampilan GUI Blue Resort (BONUS_DESIGN.md bagian 2.2).
- * Class ini hanya berisi konstanta, jadi constructor dibuat private supaya tidak bisa dibuat objeknya.
+ * Setiap material punya 3 nada (gelap, tengah, terang) untuk shading pixel art, ditambah satu warna outline.
+ * Peran warna (hierarki visual):
+ * - Lantai pasir dan air: nada lembut dengan kontras rendah, supaya jadi latar.
+ * - Rintangan (karang, peti, bambu): lebih gelap dan ber-outline tegas.
+ * - Entitas: warna jenuh (kuning/ungu untuk player, ungu/merah muda untuk enemy, teal untuk boss).
+ * - Bahaya: merah dan putih terang (warning, ledakan). Hadiah: emas (power-up, exit terbuka).
+ * Class ini hanya berisi konstanta, jadi constructor dibuat private.
  */
 public final class Palette {
 
-    // Tile
+    public static final Color OUTLINE = new Color(0x1B1B2F);
+    public static final Color WHITE = new Color(0xFFFFFF);
+    public static final Color SHADOW = new Color(0, 0, 0, 60);
+
+    // Lantai pasir
+    public static final Color SAND_DARK = new Color(0xDDBE82);
     public static final Color SAND = new Color(0xF2D9A0);
     public static final Color SAND_ALT = new Color(0xEBCF8E);
+    public static final Color SAND_LIGHT = new Color(0xFAEBC4);
+
+    // Air
+    public static final Color WATER_DARK = new Color(0x1F6F99);
     public static final Color WATER = new Color(0x2E9CCA);
     public static final Color WATER_WAVE = new Color(0x7FD1F0);
-    public static final Color SWITCH = new Color(0xF7A8B8);
-    public static final Color SWITCH_LIGHT = new Color(0xFFD6E0);
-    public static final Color GATE = new Color(0x8DB255);
-    public static final Color GATE_LINE = new Color(0x5E7F31);
-    public static final Color EXIT_RED = new Color(0xE84A3C);
-    public static final Color EXIT_WHITE = Color.WHITE;
 
-    // Block
-    public static final Color CORAL = new Color(0x6B5B73);
+    // Tembok karang (Indestructible)
     public static final Color CORAL_SHADOW = new Color(0x4A3F52);
-    public static final Color CRATE = new Color(0xA8692E);
+    public static final Color CORAL = new Color(0x6B5B73);
+    public static final Color CORAL_LIGHT = new Color(0x8E7D97);
+
+    // Peti kayu (Destructible) dan pelat besi (Reinforced)
     public static final Color CRATE_LINE = new Color(0x6E4219);
+    public static final Color CRATE = new Color(0xA8692E);
+    public static final Color CRATE_LIGHT = new Color(0xC98A4B);
     public static final Color IRON_PLATE = new Color(0x8A8F98);
 
-    // Player
+    // Gerbang bambu
+    public static final Color GATE_LINE = new Color(0x5E7F31);
+    public static final Color GATE = new Color(0x8DB255);
+    public static final Color GATE_LIGHT = new Color(0xB5D67A);
+
+    // Switch kerang
+    public static final Color SWITCH_DARK = new Color(0xD9788D);
+    public static final Color SWITCH = new Color(0xF7A8B8);
+    public static final Color SWITCH_LIGHT = new Color(0xFFD6E0);
+
+    // Exit pelampung
+    public static final Color EXIT_RED_DARK = new Color(0xA8322A);
+    public static final Color EXIT_RED = new Color(0xE84A3C);
+    public static final Color EXIT_WHITE = new Color(0xFFFFFF);
+
+    // Deeper P1 dan P2
+    public static final Color P1_SUIT_DARK = new Color(0xC98A00);
     public static final Color P1_SUIT = new Color(0xFFB703);
+    public static final Color P1_SUIT_LIGHT = new Color(0xFFD25A);
+    public static final Color P2_SUIT_DARK = new Color(0x5A23A8);
     public static final Color P2_SUIT = new Color(0x8338EC);
+    public static final Color P2_SUIT_LIGHT = new Color(0xA66CFF);
+    public static final Color HELMET_DARK = new Color(0x9AA8B0);
     public static final Color HELMET = new Color(0xD9E4EA);
+    public static final Color HELMET_LIGHT = new Color(0xFFFFFF);
+    public static final Color VISOR_DARK = new Color(0x1F4FA8);
     public static final Color VISOR = new Color(0x3A86FF);
 
-    // Enemy dan boss
+    // Ubur-ubur (transparan)
+    public static final Color JELLY_PATROL_DARK = new Color(0x9B, 0x4D, 0xD6, 220);
     public static final Color JELLY_PATROL = new Color(0xC7, 0x7D, 0xFF, 200);
+    public static final Color JELLY_PATROL_LIGHT = new Color(0xE4, 0xC1, 0xFF, 200);
+    public static final Color JELLY_CHASE_DARK = new Color(0xC9, 0x2E, 0x62, 220);
     public static final Color JELLY_CHASE = new Color(0xFF, 0x5D, 0x8F, 200);
+    public static final Color JELLY_CHASE_LIGHT = new Color(0xFF, 0xB3, 0xC9, 200);
+    public static final Color ANGRY_EYE = new Color(0xFF2E2E);
+
+    // Leviathan
+    public static final Color BOSS_SCALE_DARK = new Color(0x083F49);
     public static final Color BOSS_SCALE = new Color(0x0B5563);
+    public static final Color BOSS_SCALE_LIGHT = new Color(0x2A8C99);
+    public static final Color BOSS_FIN_DARK = new Color(0x127A6F);
     public static final Color BOSS_FIN = new Color(0x1B998B);
     public static final Color BOSS_EYE = new Color(0xFFD23F);
+    public static final Color BOSS_SCALE_PHASE_2_DARK = new Color(0x041F24);
     public static final Color BOSS_SCALE_PHASE_2 = new Color(0x073B44);
+    public static final Color BOSS_SCALE_PHASE_2_LIGHT = new Color(0x135A66);
     public static final Color BOSS_EYE_PHASE_2 = new Color(0xFF2E2E);
 
-    // Bomb, ledakan, dan serangan
+    // Bomb
+    public static final Color NORMAL_BOMB_DARK = new Color(0x0E0E0E);
     public static final Color NORMAL_BOMB = new Color(0x222222);
+    public static final Color NORMAL_BOMB_LIGHT = new Color(0x555555);
+    public static final Color PUMPED_BOMB_DARK = new Color(0x8E1B1B);
     public static final Color PUMPED_BOMB = new Color(0xD62828);
+    public static final Color PUMPED_BOMB_LIGHT = new Color(0xF26B6B);
+    public static final Color REMOTE_BOMB_DARK = new Color(0x12318F);
     public static final Color REMOTE_BOMB = new Color(0x1D4ED8);
+    public static final Color REMOTE_BOMB_LIGHT = new Color(0x5B8DEF);
+    public static final Color FUSE = new Color(0x7A5230);
     public static final Color FUSE_SPARK = new Color(0xFFD166);
+    public static final Color REMOTE_LIGHT_ON = new Color(0x3DFF7A);
+    public static final Color REMOTE_LIGHT_OFF = new Color(0x1F7A3D);
+
+    // Ledakan dan serangan boss
     public static final Color EXPLOSION_CORE = new Color(0xE0F7FF);
     public static final Color EXPLOSION_EDGE = new Color(0x5BC0EB);
-    public static final Color WARNING = new Color(0xFF, 0x3B, 0x3B, 140);
+    public static final Color WARNING = new Color(0xFF3B3B);
     public static final Color BUBBLE = new Color(0xBF, 0xEF, 0xFF, 220);
 
-    // Power-up
+    // Power-up (koin emas)
+    public static final Color POWER_UP_DARK = new Color(0xC99A2E);
     public static final Color POWER_UP = new Color(0xFFD166);
-    public static final Color POWER_UP_ICON = Color.WHITE;
+    public static final Color POWER_UP_LIGHT = new Color(0xFFE9A8);
+    public static final Color POWER_UP_ICON = new Color(0xFFFFFF);
 
     // HUD dan layar
     public static final Color HUD_BACKGROUND = new Color(0x0B1D3A);
+    public static final Color HUD_PANEL = new Color(0x14305A);
     public static final Color HUD_TEXT = new Color(0xF1FAEE);
     public static final Color HUD_ACCENT = new Color(0xFFD166);
+    public static final Color HUD_DIM = new Color(0x5A6B85);
     public static final Color ERROR_TEXT = new Color(0xFF6B6B);
     public static final Color OVERLAY = new Color(0, 0, 0, 170);
+    public static final Color DAMAGE_FLASH = new Color(0xFF3B3B);
+
+    // Palet retro (easter egg, tahap 5)
+    public static final Color RETRO_DARKEST = new Color(0x0F380F);
+    public static final Color RETRO_DARK = new Color(0x306230);
+    public static final Color RETRO_LIGHT = new Color(0x8BAC0F);
+    public static final Color RETRO_LIGHTEST = new Color(0x9BBC0F);
 
     private Palette() {
+    }
+
+    /**
+     * Warna yang sama dengan alpha baru (0 sampai 255). Dipakai untuk efek berdenyut dan memudar.
+     */
+    public static Color withAlpha(Color color, int alpha) {
+        int clamped = Math.max(0, Math.min(255, alpha));
+        return new Color(color.getRed(), color.getGreen(), color.getBlue(), clamped);
     }
 }

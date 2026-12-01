@@ -6,13 +6,17 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 
 import javax.swing.JPanel;
+import javax.swing.Timer;
 
 import nangorblast.core.Position;
+import nangorblast.map.MapLoader;
 
 /**
  * Kanvas GUI (B01). Menyimpan layar yang sedang tampil dan snapshot terakhir, lalu menggambarnya di paintComponent.
- * Semua method di class ini hanya boleh dipanggil dari thread Swing (EDT). SwingView memastikannya lewat
- * SwingUtilities.invokeLater, jadi atribut di sini tidak perlu synchronized.
+ * Selain frame dari render-loop (sekitar 20 per detik), panel punya javax.swing.Timer sendiri (sekitar 30 per detik)
+ * untuk animasi: ombak, denyut, kedipan, dan efek layar tetap bergerak walaupun state game belum berubah.
+ * Semua method di class ini hanya dipanggil dari thread Swing (EDT): SwingView memakai invokeLater, dan
+ * javax.swing.Timer memang menjalankan tugasnya di EDT. Karena itu atribut di sini tidak perlu synchronized.
  */
 public class GamePanel extends JPanel {
 
@@ -20,6 +24,9 @@ public class GamePanel extends JPanel {
     public static final int MAP_ROWS = 10;
     public static final int PANEL_WIDTH = MAP_COLUMNS * SpriteRenderer.TILE_SIZE;
     public static final int PANEL_HEIGHT = ScreenRenderer.HUD_HEIGHT + MAP_ROWS * SpriteRenderer.TILE_SIZE;
+    // Jeda timer animasi (milidetik), sekitar 30 frame per detik.
+    public static final int ANIMATION_DELAY_MILLIS = 33;
+    public static final double MILLIS_PER_SECOND = 1000.0;
 
     /**
      * Layar yang sedang ditampilkan panel.
@@ -34,6 +41,9 @@ public class GamePanel extends JPanel {
 
     private final SpriteRenderer sprites;
     private final ScreenRenderer screens;
+    private final ScreenEffects effects;
+    private final AnimationState animation;
+    private final Timer animationTimer;
     private Screen screen;
     // Snapshot terakhir yang digambar di layar GAME, PAUSE, dan RESULT.
     private FrameSnapshot snapshot;
@@ -43,12 +53,34 @@ public class GamePanel extends JPanel {
     public GamePanel() {
         this.sprites = new SpriteRenderer();
         this.screens = new ScreenRenderer(sprites);
+        this.effects = new ScreenEffects();
+        this.animation = new AnimationState();
         this.screen = Screen.MENU;
         this.snapshot = null;
         this.errorMessage = null;
+        this.animationTimer = new Timer(ANIMATION_DELAY_MILLIS, e -> onAnimationTick());
         setPreferredSize(new Dimension(PANEL_WIDTH, PANEL_HEIGHT));
         setBackground(Palette.HUD_BACKGROUND);
         setFocusable(true);
+        animationTimer.start();
+    }
+
+    /**
+     * Satu detak timer animasi: majukan jam animasi dan efek, lalu gambar ulang.
+     */
+    private void onAnimationTick() {
+        double dt = ANIMATION_DELAY_MILLIS / MILLIS_PER_SECOND;
+        animation.update(dt, snapshot);
+        effects.update(dt);
+        repaint();
+    }
+
+    /**
+     * Menghentikan timer animasi. Wajib dipanggil sebelum window ditutup, karena timer yang masih jalan membuat
+     * thread Swing tetap hidup dan program tidak bisa keluar.
+     */
+    public void stopAnimation() {
+        animationTimer.stop();
     }
 
     public void showMenu() {
@@ -61,8 +93,13 @@ public class GamePanel extends JPanel {
 
     /**
      * Menampilkan frame game terbaru. Dipanggil sekitar 20 kali per detik oleh render-loop (lewat invokeLater).
+     * Kalau sebelumnya bukan layar game, berarti ronde baru dimulai, jadi ingatan animasi dikosongkan dulu.
      */
     public void showGame(FrameSnapshot frame) {
+        if (screen != Screen.GAME && screen != Screen.PAUSE) {
+            animation.reset();
+        }
+        animation.observe(frame, effects);
         this.snapshot = frame;
         changeScreen(Screen.GAME);
     }
@@ -72,6 +109,7 @@ public class GamePanel extends JPanel {
     }
 
     public void showResult(FrameSnapshot frame) {
+        animation.observe(frame, effects);
         this.snapshot = frame;
         changeScreen(Screen.RESULT);
     }
@@ -84,9 +122,20 @@ public class GamePanel extends JPanel {
         repaint();
     }
 
+    /**
+     * Mengganti layar. Pergantian ke layar lain memakai fade dari hitam, kecuali buka-tutup pause supaya
+     * pemain tidak kehilangan pandangan ke map.
+     */
     private void changeScreen(Screen next) {
+        boolean pauseToggle = (screen == Screen.GAME && next == Screen.PAUSE)
+                || (screen == Screen.PAUSE && next == Screen.GAME);
+        if (next != screen && !pauseToggle) {
+            effects.startFade();
+        }
+        if (next != screen) {
+            this.errorMessage = null;
+        }
         this.screen = next;
-        this.errorMessage = null;
         repaint();
     }
 
@@ -100,14 +149,15 @@ public class GamePanel extends JPanel {
         try {
             applyRenderingHints(g2);
             drawScreen(g2);
+            effects.drawOverlay(g2, PANEL_WIDTH, PANEL_HEIGHT);
         } finally {
             g2.dispose();
         }
     }
 
     /**
-     * Nearest neighbor menjaga piksel tetap tajam saat gambar di-scale (gaya pixel art).
-     * Antialiasing tetap dipakai untuk bentuk dan teks supaya lingkaran tidak bergerigi.
+     * Nearest neighbor menjaga piksel sprite tetap kotak tajam saat diperbesar 3x (gaya pixel art).
+     * Antialiasing dipakai untuk bentuk bulat dan teks supaya tidak bergerigi.
      */
     private void applyRenderingHints(Graphics2D g2) {
         g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
@@ -116,12 +166,13 @@ public class GamePanel extends JPanel {
     }
 
     private void drawScreen(Graphics2D g2) {
+        double time = animation.getTime();
         switch (screen) {
             case MENU:
-                screens.drawMenu(g2, PANEL_WIDTH, PANEL_HEIGHT, errorMessage);
+                screens.drawMenu(g2, PANEL_WIDTH, PANEL_HEIGHT, errorMessage, time);
                 break;
             case HOW_TO_PLAY:
-                screens.drawHowToPlay(g2, PANEL_WIDTH, PANEL_HEIGHT);
+                screens.drawHowToPlay(g2, PANEL_WIDTH, PANEL_HEIGHT, time);
                 break;
             case GAME:
                 drawGame(g2);
@@ -141,65 +192,105 @@ public class GamePanel extends JPanel {
         }
     }
 
+    /**
+     * HUD digambar diam, sedangkan map ikut layar goyang. Dengan begitu angka nyawa dan timer tetap mudah dibaca.
+     */
     private void drawGame(Graphics2D g2) {
         if (snapshot == null) {
             return;
         }
-        screens.drawHud(g2, snapshot, PANEL_WIDTH);
-        drawMap(g2);
+        Graphics2D mapGraphics = (Graphics2D) g2.create();
+        try {
+            mapGraphics.clipRect(0, ScreenRenderer.HUD_HEIGHT, PANEL_WIDTH, PANEL_HEIGHT - ScreenRenderer.HUD_HEIGHT);
+            mapGraphics.translate(effects.getShakeX(), effects.getShakeY());
+            drawMap(mapGraphics);
+        } finally {
+            mapGraphics.dispose();
+        }
+        screens.drawHud(g2, snapshot, PANEL_WIDTH, animation);
     }
 
     /**
-     * Urutan menggambar sama dengan CliView (yang belakang menimpa yang depan): tile, exit, power-up, block, bomb,
-     * explosion, warning boss, gelembung, enemy, boss, lalu player.
+     * Urutan menggambar (yang belakang menimpa yang depan): tile, exit, power-up, block, area serangan boss,
+     * ledakan, bomb, warning, gelembung, enemy, boss, lalu player. Bahaya digambar di bawah makhluk supaya
+     * posisi player selalu terlihat.
      */
     private void drawMap(Graphics2D g2) {
-        drawTiles(g2);
+        double time = animation.getTime();
+        drawTiles(g2, time);
         Position exit = snapshot.getExit();
         if (exit != null) {
-            sprites.drawExit(g2, pixelX(exit), pixelY(exit));
+            sprites.drawExit(g2, pixelX(exit), pixelY(exit), snapshot.isExitOpen(), time);
         }
         for (FrameSnapshot.Cell cell : snapshot.getPowerUps()) {
-            sprites.drawPowerUp(g2, cell.getSymbol(), pixelX(cell.getPosition()), pixelY(cell.getPosition()));
+            Position p = cell.getPosition();
+            sprites.drawPowerUp(g2, cell.getSymbol(), pixelX(p), pixelY(p), time, seed(p));
         }
         for (FrameSnapshot.Cell cell : snapshot.getBlocks()) {
             sprites.drawBlock(g2, cell.getSymbol(), pixelX(cell.getPosition()), pixelY(cell.getPosition()));
         }
-        for (FrameSnapshot.Cell cell : snapshot.getBombs()) {
-            sprites.drawBomb(g2, cell.getSymbol(), pixelX(cell.getPosition()), pixelY(cell.getPosition()));
+        for (Position p : snapshot.getAttackTiles()) {
+            sprites.drawAttack(g2, snapshot.getAttackStyle(), pixelX(p), pixelY(p), time);
         }
-        for (Position p : snapshot.getExplosionTiles()) {
-            sprites.drawExplosion(g2, pixelX(p), pixelY(p));
+        for (FrameSnapshot.Cell cell : snapshot.getExplosionTiles()) {
+            sprites.drawExplosion(g2, cell, pixelX(cell.getPosition()), pixelY(cell.getPosition()));
+        }
+        for (FrameSnapshot.Cell cell : snapshot.getBombs()) {
+            Position p = cell.getPosition();
+            sprites.drawBomb(g2, cell.getSymbol(), cell.getValue(), pixelX(p), pixelY(p), time);
         }
         for (Position p : snapshot.getWarningTiles()) {
-            sprites.drawWarning(g2, pixelX(p), pixelY(p));
+            sprites.drawWarning(g2, pixelX(p), pixelY(p), time);
         }
         for (Position p : snapshot.getBubbleTiles()) {
-            sprites.drawBubble(g2, pixelX(p), pixelY(p));
+            sprites.drawBubble(g2, pixelX(p), pixelY(p), time);
         }
         for (FrameSnapshot.Cell cell : snapshot.getEnemies()) {
-            sprites.drawEnemy(g2, cell.getSymbol(), pixelX(cell.getPosition()), pixelY(cell.getPosition()));
+            Position p = cell.getPosition();
+            sprites.drawEnemy(g2, cell.getSymbol(), pixelX(p), pixelY(p), time, seed(p));
         }
         FrameSnapshot.BossInfo boss = snapshot.getBoss();
         if (boss != null) {
-            sprites.drawBoss(g2, boss, pixelX(boss.getPosition()), pixelY(boss.getPosition()));
+            sprites.drawBoss(g2, boss, pixelX(boss.getPosition()), pixelY(boss.getPosition()), animation);
         }
         for (FrameSnapshot.PlayerInfo player : snapshot.getPlayers()) {
             if (player.isAlive()) {
-                sprites.drawPlayer(g2, player, pixelX(player.getPosition()), pixelY(player.getPosition()));
+                sprites.drawPlayer(g2, player, pixelX(player.getPosition()), pixelY(player.getPosition()), animation);
             }
         }
     }
 
-    private void drawTiles(Graphics2D g2) {
+    /**
+     * Menggambar tile dasar sesuai simbolnya: air, Switch, Gate, atau lantai pasir.
+     */
+    private void drawTiles(Graphics2D g2, double time) {
         for (int y = 0; y < snapshot.getHeight(); y++) {
             for (int x = 0; x < snapshot.getWidth(); x++) {
                 int px = x * SpriteRenderer.TILE_SIZE;
                 int py = ScreenRenderer.HUD_HEIGHT + y * SpriteRenderer.TILE_SIZE;
-                boolean alternate = (x + y) % 2 == 1;
-                sprites.drawTile(g2, snapshot.getTile(x, y), px, py, snapshot.isPendingClose(x, y), alternate);
+                char symbol = snapshot.getTile(x, y);
+                switch (symbol) {
+                    case MapLoader.WATER:
+                        sprites.drawWater(g2, px, py, y, time);
+                        break;
+                    case MapLoader.SWITCH:
+                        sprites.drawSwitch(g2, px, py, animation.isSwitchGlowing(), time);
+                        break;
+                    case MapLoader.GATE_CLOSED:
+                    case MapLoader.GATE_OPEN:
+                        sprites.drawGate(g2, px, py, symbol, snapshot.isPendingClose(x, y));
+                        break;
+                    default:
+                        sprites.drawFloor(g2, px, py, (x + y) % 2 == 1);
+                        break;
+                }
             }
         }
+    }
+
+    // Angka tetap per posisi, supaya animasi tiap objek tidak bergerak serempak.
+    private int seed(Position p) {
+        return p.getX() * 7 + p.getY() * 13;
     }
 
     // Mengubah kolom map (x) menjadi piksel.

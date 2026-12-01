@@ -8,6 +8,7 @@ import nangorblast.block.Block;
 import nangorblast.bomb.Bomb;
 import nangorblast.bomb.BombType;
 import nangorblast.bomb.Explosion;
+import nangorblast.core.Direction;
 import nangorblast.core.Game;
 import nangorblast.core.GameState;
 import nangorblast.core.Position;
@@ -39,7 +40,16 @@ public final class FrameSnapshot {
     public static final char NORMAL_BOMB = 'o';
     public static final char PUMPED_BOMB = 'O';
     public static final char REMOTE_BOMB = '@';
+    public static final char EXPLOSION_CENTER = 'x';
+    public static final char EXPLOSION_ARM = '+';
     public static final char EMPTY_TILE = ' ';
+    // Gaya gambar area serangan boss saat ACTIVE (lihat chooseAttackStyle).
+    public static final char ATTACK_NONE = ' ';
+    public static final char ATTACK_SPLASH = 's';
+    public static final char ATTACK_WAVE = 'w';
+    public static final char ATTACK_TRAIL = 't';
+    // Serangan dengan tile sebanyak ini atau lebih dianggap gelombang besar (Tsunami menutup satu baris/kolom penuh).
+    public static final int WAVE_MIN_TILES = 10;
 
     private final int width;
     private final int height;
@@ -50,13 +60,19 @@ public final class FrameSnapshot {
     private final Position exit;
     private final List<Cell> blocks;
     private final List<Cell> powerUps;
+    // value = sisa fuse dalam detik.
     private final List<Cell> bombs;
     private final List<Cell> enemies;
-    private final List<Position> explosionTiles;
+    // value = sisa umur ledakan, 1.0 baru muncul sampai 0.0 hampir hilang.
+    private final List<Cell> explosionTiles;
+    private final int explosionCount;
     private final List<Position> warningTiles;
+    private final List<Position> attackTiles;
+    private char attackStyle;
     private final List<Position> bubbleTiles;
     private final List<PlayerInfo> players;
     private final BossInfo boss;
+    private final boolean exitOpen;
     private final int score;
     private final double timer;
     private final GameState gameState;
@@ -79,12 +95,17 @@ public final class FrameSnapshot {
         this.blocks = copyBlocks(game.getBlocks());
         this.powerUps = copyPowerUps(game.getPowerUps());
         this.bombs = copyBombs(game.getBombs());
+        this.explosionTiles = new ArrayList<>();
+        this.explosionCount = copyExplosions(game.getExplosions());
         this.enemies = new ArrayList<>();
-        this.explosionTiles = copyExplosions(game.getExplosions());
         this.warningTiles = new ArrayList<>();
+        this.attackTiles = new ArrayList<>();
+        this.attackStyle = ATTACK_NONE;
         this.bubbleTiles = new ArrayList<>();
         this.boss = copyEnemies(game.getEnemies());
         this.players = copyPlayers(game.getPlayers());
+        // Pintu keluar terbuka secara visual setelah semua Normal Enemy dan boss kalah.
+        this.exitOpen = enemies.isEmpty() && boss == null;
         this.score = game.getScore();
         this.timer = Math.max(0.0, game.getTimer());
         this.gameState = game.getGameState();
@@ -146,7 +167,7 @@ public final class FrameSnapshot {
         }
         for (Bomb bomb : source) {
             if (bomb != null && bomb.isActive()) {
-                result.add(new Cell(bomb.getPosition(), bombSymbol(bomb.getType())));
+                result.add(new Cell(bomb.getPosition(), bombSymbol(bomb.getType()), bomb.getFuseTimer()));
             }
         }
         return result;
@@ -166,21 +187,31 @@ public final class FrameSnapshot {
         }
     }
 
-    private static List<Position> copyExplosions(List<Explosion> source) {
-        List<Position> result = new ArrayList<>();
+    /**
+     * Menyalin tile ledakan beserta sisa umurnya. Tile pusat (posisi bomb) ditandai EXPLOSION_CENTER.
+     * Mengembalikan jumlah ledakan aktif, dipakai GUI untuk mendeteksi ledakan baru (layar goyang).
+     */
+    private int copyExplosions(List<Explosion> source) {
+        int count = 0;
         if (source == null) {
-            return result;
+            return count;
         }
         for (Explosion explosion : source) {
-            if (explosion != null && explosion.isActive() && explosion.getAffectedTiles() != null) {
-                result.addAll(explosion.getAffectedTiles());
+            if (explosion == null || !explosion.isActive() || explosion.getAffectedTiles() == null) {
+                continue;
+            }
+            count++;
+            double life = explosion.getDuration() / Explosion.DURATION;
+            for (Position p : explosion.getAffectedTiles()) {
+                char symbol = p.equals(explosion.getPosition()) ? EXPLOSION_CENTER : EXPLOSION_ARM;
+                explosionTiles.add(new Cell(p, symbol, life));
             }
         }
-        return result;
+        return count;
     }
 
     /**
-     * Mengisi daftar enemy, tile warning, dan gelembung. Boss dipisah karena HUD butuh nyawa dan fasenya.
+     * Mengisi daftar enemy, tile serangan boss, dan gelembung. Boss dipisah karena HUD butuh nyawa dan fasenya.
      * Mengembalikan data boss, atau null kalau boss sudah kalah.
      */
     private BossInfo copyEnemies(List<Enemy> source) {
@@ -214,15 +245,26 @@ public final class FrameSnapshot {
     }
 
     /**
-     * Saat WARNING, tile yang dikunci boss ditampilkan sebagai warning (kontrak no. 15).
-     * Saat ACTIVE, posisi gelembung Bubble Attack ikut disalin supaya terlihat bergerak.
+     * Saat WARNING, tile yang dikunci boss menjadi tile warning (kontrak no. 15).
+     * Saat ACTIVE, tile yang sama menjadi area serangan, dan posisi gelembung Bubble Attack ikut disalin.
      */
     private void copyBossAttack(BossEnemy bossEnemy) {
         BossAttackState state = bossEnemy.getAttackState();
-        if (state == BossAttackState.WARNING && bossEnemy.getLockedTiles() != null) {
-            warningTiles.addAll(bossEnemy.getLockedTiles());
+        List<Position> locked = bossEnemy.getLockedTiles();
+        if (locked == null) {
+            return;
         }
-        if (state != BossAttackState.ACTIVE || bossEnemy.getPatterns() == null) {
+        if (state == BossAttackState.WARNING) {
+            warningTiles.addAll(locked);
+        } else if (state == BossAttackState.ACTIVE) {
+            attackTiles.addAll(locked);
+            copyBubbles(bossEnemy);
+            attackStyle = chooseAttackStyle();
+        }
+    }
+
+    private void copyBubbles(BossEnemy bossEnemy) {
+        if (bossEnemy.getPatterns() == null) {
             return;
         }
         for (AttackPattern pattern : bossEnemy.getPatterns()) {
@@ -234,6 +276,22 @@ public final class FrameSnapshot {
                 }
             }
         }
+    }
+
+    /**
+     * Menebak bentuk serangan tanpa getter baru:
+     * - ada gelembung aktif: Bubble Attack, lintasannya digambar sebagai jejak (ATTACK_TRAIL);
+     * - tile banyak (minimal WAVE_MIN_TILES): Tsunami, digambar sebagai gelombang (ATTACK_WAVE);
+     * - selain itu: Tail Splash atau Angler Smash, digambar sebagai cipratan (ATTACK_SPLASH).
+     */
+    private char chooseAttackStyle() {
+        if (!bubbleTiles.isEmpty()) {
+            return ATTACK_TRAIL;
+        }
+        if (attackTiles.size() >= WAVE_MIN_TILES) {
+            return ATTACK_WAVE;
+        }
+        return ATTACK_SPLASH;
     }
 
     private static List<PlayerInfo> copyPlayers(List<Player> source) {
@@ -279,6 +337,10 @@ public final class FrameSnapshot {
         return exit;
     }
 
+    public boolean isExitOpen() {
+        return exitOpen;
+    }
+
     public List<Cell> getBlocks() {
         return Collections.unmodifiableList(blocks);
     }
@@ -295,12 +357,24 @@ public final class FrameSnapshot {
         return Collections.unmodifiableList(enemies);
     }
 
-    public List<Position> getExplosionTiles() {
+    public List<Cell> getExplosionTiles() {
         return Collections.unmodifiableList(explosionTiles);
+    }
+
+    public int getExplosionCount() {
+        return explosionCount;
     }
 
     public List<Position> getWarningTiles() {
         return Collections.unmodifiableList(warningTiles);
+    }
+
+    public List<Position> getAttackTiles() {
+        return Collections.unmodifiableList(attackTiles);
+    }
+
+    public char getAttackStyle() {
+        return attackStyle;
     }
 
     public List<Position> getBubbleTiles() {
@@ -331,16 +405,23 @@ public final class FrameSnapshot {
     }
 
     /**
-     * Satu objek di satu tile: posisinya dan simbol jenisnya.
+     * Satu objek di satu tile: posisi, simbol jenisnya, dan satu angka tambahan (value) yang artinya
+     * bergantung daftar: sisa fuse untuk bomb, sisa umur untuk ledakan, 0 untuk yang lain.
      */
     public static final class Cell {
 
         private final Position position;
         private final char symbol;
+        private final double value;
 
         public Cell(Position position, char symbol) {
+            this(position, symbol, 0.0);
+        }
+
+        public Cell(Position position, char symbol, double value) {
             this.position = position;
             this.symbol = symbol;
+            this.value = value;
         }
 
         public Position getPosition() {
@@ -349,6 +430,10 @@ public final class FrameSnapshot {
 
         public char getSymbol() {
             return symbol;
+        }
+
+        public double getValue() {
+            return value;
         }
     }
 
@@ -359,6 +444,7 @@ public final class FrameSnapshot {
 
         private final int index;
         private final Position position;
+        private final Direction direction;
         private final boolean alive;
         private final boolean invulnerable;
         private final int lives;
@@ -369,6 +455,7 @@ public final class FrameSnapshot {
         public PlayerInfo(int index, Player player) {
             this.index = index;
             this.position = player.getPosition();
+            this.direction = player.getDirection();
             this.alive = player.isAlive();
             this.invulnerable = player.isInvulnerable();
             this.lives = player.getLives();
@@ -383,6 +470,10 @@ public final class FrameSnapshot {
 
         public Position getPosition() {
             return position;
+        }
+
+        public Direction getDirection() {
+            return direction;
         }
 
         public boolean isAlive() {
@@ -411,24 +502,32 @@ public final class FrameSnapshot {
     }
 
     /**
-     * Salinan data boss: posisi, nyawa, fase, dan apakah sedang bisa dilukai.
+     * Salinan data boss: posisi, arah hadap, nyawa, fase, state serangan, dan apakah sedang bisa dilukai.
      */
     public static final class BossInfo {
 
         private final Position position;
+        private final Direction direction;
         private final int health;
         private final int phase;
         private final boolean vulnerable;
+        private final BossAttackState attackState;
 
         public BossInfo(BossEnemy boss) {
             this.position = boss.getPosition();
+            this.direction = boss.getDirection();
             this.health = boss.getHealth();
             this.phase = boss.getCurrentPhase();
             this.vulnerable = boss.isVulnerable();
+            this.attackState = boss.getAttackState();
         }
 
         public Position getPosition() {
             return position;
+        }
+
+        public Direction getDirection() {
+            return direction;
         }
 
         public int getHealth() {
@@ -441,6 +540,10 @@ public final class FrameSnapshot {
 
         public boolean isVulnerable() {
             return vulnerable;
+        }
+
+        public BossAttackState getAttackState() {
+            return attackState;
         }
     }
 }
