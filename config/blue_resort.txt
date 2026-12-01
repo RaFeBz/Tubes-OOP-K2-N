@@ -1,0 +1,26 @@
+[layout]
+##############
+#P...W...D..X#
+#.##W##.##.E.#
+#..SWG...D...#
+###WWW##.##..#
+#.E.W...#....#
+#D..G...W..B.#
+#...S.E.W....#
+#E......D...E#
+##############
+
+[patrol]
+# Format: x,y TYPE x1,y1 x2,y2 ... (x,y = spawn enemy, TYPE = PATROL atau CHASE, lalu titik patrol bolak-balik)
+# USULAN dari Rafa, MENUNGGU PERSETUJUAN Rashid (PIC F05). Boleh diubah.
+# Semua jalur sudah dicek tidak melewati block atau Gate. 3 PATROL, 2 CHASE.
+2,5 PATROL 1,5 3,5 3,6 2,6
+6,7 PATROL 5,7 7,7 7,8 5,8
+1,8 PATROL 1,7 3,7 3,8
+11,2 CHASE 12,2 12,4 11,4
+12,8 CHASE 12,7 10,7 10,8
+
+[hidden_powerup]
+# x,y posisi Destructible Block lalu jenis power-up
+# Spek mewajibkan minimal satu Remote Detonator yang pasti bisa didapat. Usulan: di block (9,1).
+9,1 REMOTE_DETONATOR

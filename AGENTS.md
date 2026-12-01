@@ -28,6 +28,7 @@ make run     # build lalu jalankan nangorblast.Main
 make clean
 ```
 
+- **Make di Windows:** install sekali dengan `winget install ezwinports.make`. Kalau setelah install `make` belum dikenali, tambahkan folder `bin` milik paket itu ke PATH user (lokasinya di `%LOCALAPPDATA%\Microsoft\WinGet\Packages\ezwinports.make_...\bin`), lalu buka terminal baru.
 - **Java:** semua anggota pakai **JDK 17 atau lebih baru**, dan Makefile compile dengan `javac --release 17 -encoding UTF-8`. Jadi jangan pakai fitur Java di atas versi 17.
 - Main class: `nangorblast.Main`. Source ada di `src/nangorblast/...`.
 - Library eksternal (jar) disimpan di `lib/` dan dimasukkan ke classpath lewat Makefile.
@@ -50,9 +51,9 @@ src/nangorblast/
   Main.java
   controller/   GameController, GameEngine
   view/         GameView (interface), CliView, SwingView (B01)
-  input/        InputHandler (interface), KeyboardInputHandler, SwingInputHandler (B01), PlayerAction
-  core/         Game, GameState, EntityManager, ScoreManager, Position, Direction
-  event/        GameEventBus, GameEvent, GameEventListener (Observer)
+  input/        InputHandler (interface), KeyboardInputHandler, SwingInputHandler (B01), PlayerAction, InputCommand
+  core/         Game, GameState, EntityManager, ScoreManager, Position, Direction, GameLogger
+  event/        GameEventBus, GameEvent, GameEventListener (Event Notification)
   mapmaker/     MapEditor, MapWriter (B03)
   map/          GameMap, Tile, FloorTile, WaterTile, SwitchTile, GateTile, GateState, MapLoader, MapValidator
   entity/       GameEntity, Player
@@ -68,13 +69,17 @@ src/nangorblast/
 
 1. **Koordinat.** `Position(x, y)` dengan `x` = kolom dan `y` = baris, **0-indexed**. Ukuran map 14 kolom × 10 baris. Spek memakai (baris, kolom) 1-indexed, jadi kurangi 1 saat menerjemahkan.
 2. **Waktu.** Semua method `update(double dt, Game game)` menerima `dt` dalam **detik**. Semua durasi di kode juga dalam detik (`3.0`, `4.5`, `0.5`, dan seterusnya).
-3. **Concurrency.** `GameEngine` menjalankan 4 thread bernama (`input-loop`, `enemy-loop`, `bomb-map-loop`, `render-loop`) dan memegang satu `ReentrantLock`.
-   - Setiap perubahan state game wajib dilakukan di dalam lock itu.
-   - Render cukup membaca state di dalam lock, lalu mencetak di luar lock.
-   - Jangan pakai `Thread.sleep` di dalam lock.
+3. **Concurrency (mengikuti materi 13-1, 13-2, 13-3).** `GameEngine` menjalankan 4 thread bernama (`input-loop`, `enemy-loop`, `bomb-map-loop`, `render-loop`).
+   - Setiap loop adalah **inner class privat di `GameEngine` yang `implements Runnable`** (materi 09-2 dan 13-1). Thread dibuat dengan `new Thread(runnable, "enemy-loop")`, lalu `start()`.
+   - Sinkronisasi memakai **`synchronized` statement pada satu objek lock bersama**, yaitu `private final Object lock = new Object();` di `GameEngine` (pola `MsLunch` di materi 13-3). **Jangan memakai `ReentrantLock`, `ExecutorService`, atau class `java.util.concurrent` lain**, karena tidak ada di materi.
+   - Setiap perubahan state game wajib dilakukan di dalam `synchronized (lock) { ... }`.
+   - Render dibagi dua langkah lewat `GameView`: `String buildFrame(Game game)` dipanggil **di dalam** blok `synchronized` (membaca state dan membangun teks frame dengan `StringBuilder`), lalu `void showFrame(String frame)` dipanggil **di luar** blok (mencetak ke layar). `SwingView` juga memakai dua method ini, misalnya menampilkan frame di komponen teks monospace, atau menyimpan data frame lalu melukisnya di `repaint`.
+   - `Thread.sleep` dipanggil di luar blok `synchronized`. Tangani `InterruptedException` dengan mengakhiri loop (materi 13-2).
+   - Menghentikan engine: panggil `interrupt()` ke setiap thread, lalu `join()` (materi 13-2). Jangan memakai `Thread.stop()`.
+   - Hindari deadlock (materi 13-3): hanya ada **satu** objek lock, dan jangan pernah menunggu thread lain di dalam blok `synchronized`.
    - Kalau `GameState` bukan `PLAYING` (misalnya `PAUSED`), semua loop melewati update, tapi thread-nya tetap hidup. Dengan begitu fuse bomb, timer, enemy, dan mekanisme map ikut berhenti.
-4. **Input real-time.** Pakai **JLine 3** (jar di `lib/`) supaya tombol terbaca tanpa Enter, termasuk di Windows. `KeyboardInputHandler` menerjemahkan tombol menjadi `PlayerAction`.
-5. **Logging.** Pakai `java.util.logging` yang ditulis ke `logs/game.log`, bukan ke console, supaya tampilan map nggak rusak. Pakai nama thread di log.
+4. **Input real-time.** Pakai **JLine 3** (jar di `lib/`, satu-satunya library di luar materi, karena Java standar tidak bisa membaca tombol tanpa Enter) supaya tombol terbaca tanpa Enter, termasuk di Windows. `KeyboardInputHandler` menerjemahkan tombol menjadi `PlayerAction`.
+5. **Logging.** Pakai `java.util.logging` yang ditulis ke `logs/game.log`, bukan ke console, supaya tampilan map nggak rusak. Pakai nama thread di log. Akses logger lewat class **`GameLogger` (package `core`) yang memakai pola Singleton** persis seperti materi 17-1: constructor `private`, atribut `private static GameLogger instance`, dan method `public static GameLogger getInstance()`.
 6. **Pembuatan entity dari map.** `MapLoader` membaca file map, lalu `Game.initialize()` membuat entity dari hasilnya (pakai `BombFactory` dan factory lain kalau perlu).
 7. **BFS bersama.** `GameMap` menyediakan pencarian jalur berbasis BFS (misalnya `findPath(from, to)` dan `nearestWalkable(pos)`). Fungsi ini dipakai oleh `MapValidator` (cek jalur), `ChaseEnemy` (mengejar player), dan respawn player.
 8. **Multi-player sejak awal (untuk B04).** `Game` menyimpan `List<Player> players`, **bukan** satu `Player`. Mode normal berisi 1 player, mode co-op berisi 2.
@@ -83,9 +88,122 @@ src/nangorblast/
    - Setiap `Bomb`, `Explosion`, dan power-up yang diambil terikat ke player pemiliknya. Score dan timer dipakai bersama.
    - Map hanya punya satu `P`. Di mode co-op, player 2 muncul di tile kosong terdekat dari `P` (pakai `nearestWalkable`).
 9. **View bisa diganti (untuk B01).** Logic game tidak boleh mencetak ke console atau memanggil Swing secara langsung. Semua tampilan lewat interface `GameView` (`CliView`, `SwingView`), dan semua input lewat interface `InputHandler` (`KeyboardInputHandler` untuk CLI, `SwingInputHandler` untuk GUI). Mode dipilih lewat argumen program, misalnya `make run` untuk CLI dan `make run-gui` untuk GUI.
-10. **Event (Observer, untuk B05).** Kejadian penting dikirim lewat `GameEventBus` ke listener yang terdaftar, misalnya `ScoreManager` dan logger. Jangan menambah score secara langsung dari class lain.
+10. **Event Notification (untuk B05).** Mengikuti presentasi Design Pattern Event Notification kelompok Rafa dan pola `Publisher`/`Listener` di praktikum 6. Kejadian penting dikirim lewat `GameEventBus` ke listener yang terdaftar, misalnya `ScoreManager` dan logger. Jangan menambah score secara langsung dari class lain.
+    - `GameEventListener` adalah interface dengan satu method: `void onEvent(GameEvent event)`.
+    - `GameEventBus` punya `boolean subscribe(GameEventListener l)`, `boolean unsubscribe(GameEventListener l)`, dan `int publish(GameEvent event)`. Daftar listener disimpan di `List<GameEventListener>`. `publish` memanggil `onEvent` ke semua listener sesuai urutan subscribe. Jangan menamai method `notify`, karena bentrok dengan `Object.notify()` milik Java.
     - `GameEvent` berisi `GameEventType type`, `Object source`, dan `Position position`.
     - Nilai `GameEventType`: `ENEMY_KILLED`, `BOSS_KILLED`, `PLAYER_DAMAGED`, `PLAYER_DIED`, `PLAYER_RESPAWNED`, `BOMB_PLACED`, `BOMB_EXPLODED`, `BLOCK_DESTROYED`, `POWERUP_SPAWNED`, `POWERUP_TAKEN`, `GATE_TOGGLED`, `GAME_WON`, `GAME_LOST`. Kalau butuh jenis baru, tambahkan di sini dulu.
+11. **Signature yang berubah dari class diagram (sudah disetujui).**
+    - `Game` dibuat dengan `Game(GameMap map, int playerCount)`. Semua aksi player menerima parameter `Player`, misalnya `movePlayer(Player p, Direction d)`, `placeBomb(Player p)`, `selectBomb(Player p, BombType t)`, `detonateRemote(Player p)`.
+    - `selectedBomb` ada di `Player`, bukan di `Game`, karena di co-op tiap player memilih bomb sendiri.
+    - `Explosion` dibuat dengan `Explosion(Bomb source)` dan menyimpan bomb asalnya. Posisi, range, owner, dan `BombType` diambil dari bomb itu. Damage ke boss memakai `source.getBossDamage()` (polymorphism dari subclass `Bomb`).
+    - `GameEngine` menerima `Game`, `GameView`, dan `InputHandler`.
+    - `ScoreManager implements GameEventListener`. `GameView` punya `showPauseMenu()`, serta `buildFrame(Game)` dan `showFrame(String)` (lihat kontrak no. 3) sebagai pengganti `render(Game)`.
+12. **Kecepatan.** Satuannya tile per detik, jadi jeda antar langkah = `1.0 / speed`.
+
+| Konstanta | Nilai |
+|---|---|
+| `Player.BASE_SPEED` | 4.0 |
+| Speed Up | +2.0 per power-up, maksimal 8.0 (sama dengan +100%) |
+| Di Water Tile | speed × `WaterTile.SPEED_FACTOR` (0.5) |
+| `NormalEnemy.SPEED` | 2.0 |
+| `BossEnemy.SPEED` | 1.0 |
+
+    Kecepatan gelembung Bubble Attack tidak memakai konstanta tetap, tetapi dihitung supaya gelembung tiba tepat di akhir 0,75 detik (kontrak no. 15). `Bubble.SPEED` boleh dihapus.
+
+    Angka ini boleh disetel ulang saat testing, asal diubah di konstanta dan dikabari di grup.
+13. **Input P1 dan P2.** `PlayerAction` tidak membedakan player. `InputHandler.nextAction()` mengembalikan `InputCommand` (package `input`) berisi `int playerIndex` (0 untuk P1, 1 untuk P2) dan `PlayerAction action`. Kalau tidak ada tombol yang ditekan, kembalikan `null`. Tombol yang tidak dikenal (termasuk tombol panah) menghasilkan command dengan `PlayerAction.NONE`, supaya menu bisa memunculkan pesan error. Aksi menu dan pause tidak terikat player, jadi `playerIndex`-nya 0.
+
+14. **Keputusan desain alur game (menjawab semua `TANYAKAN` di skeleton).**
+    - **Event hanya dikirim oleh `Game`.** Method entity yang tidak menerima `Game` (misalnya `Player.takeDamage`, `Enemy.takeDamage`, `Block.destroy`, `Bomb.explode`) tidak mengirim event. Method itu cukup mengubah state-nya sendiri dan mengembalikan hasil (`boolean` atau objek). `Game` yang memanggilnya, lalu mengirim event.
+    - **Semua damage dan penghancuran lewat method di `Game`:**
+      - `Game.damagePlayer(Player p, Object source)` memanggil `p.takeDamage(source)`. Kalau damage masuk, `Game` mengirim `PLAYER_DAMAGED`. Kalau nyawa habis, `Game` mengirim `PLAYER_DIED` dan mengecek LOSE. Kalau masih punya nyawa, `Game` memanggil `respawnPlayer(p)`, yang mencari tile kosong lewat BFS lalu memberi invulnerable 1,5 detik.
+      - `Game.damageEnemy(Enemy e, int amount)` memanggil `e.takeDamage(amount)`. Kalau enemy mati, `Game` mengirim `ENEMY_KILLED` atau `BOSS_KILLED`.
+      - `Game.destroyBlock(Block b)` menghancurkan block, memunculkan power-up (hidden atau peluang 30%), lalu mengirim `BLOCK_DESTROYED` dan `POWERUP_SPAWNED` kalau ada.
+      - `Game.explodeBomb(Bomb b)` membuat `Explosion`, menjalankan `spread`, lalu memproses semua yang kena, mengembalikan kapasitas bomb ke owner, dan mengirim `BOMB_EXPLODED`.
+    - **`Player.takeDamage(Object source)` mengembalikan `boolean`** (`true` kalau damage masuk). Method ini hanya mengurangi nyawa dan mencatat `damagedBy`. Respawn dilakukan `Game.respawnPlayer`.
+    - **`Explosion.spread(GameMap map, List<Block> blocks)` hanya menghitung.** Hasilnya disimpan di `affectedTiles` dan `hitBlocks` (block yang terkena dan memang bisa hancur oleh bomb ini). Penghancuran dilakukan `Game.destroyBlock`.
+    - **Damage ke boss:** `BossEnemy.takeDamage(int amount)`. Kalau boss sedang tidak vulnerable, tidak terjadi apa-apa. Explosion memanggil `game.damageEnemy(boss, source.getBossDamage())`.
+    - **Pola serangan boss (`AttackPattern`):**
+      - `List<Position> getWarningTiles(BossEnemy boss, Player target, Game game)` dipanggil sekali saat WARNING dimulai. Hasilnya dikunci di `boss.lockedTiles` dan ditampilkan sebagai `!`.
+      - `void execute(BossEnemy boss, Game game, double dt)` dipanggil berulang selama ACTIVE. Player yang berada di `boss.getLockedTiles()` dikenai `game.damagePlayer(p, boss.getCurrentActivation())`.
+      - `boss.getCurrentActivation()` adalah objek baru yang dibuat setiap kali ACTIVE dimulai, supaya satu serangan hanya memberi damage sekali per player.
+      - `boolean grantsVulnerability()` di setiap pola menentukan apakah boss vulnerable setelah pola itu. Hapus `Leviathan.isVulnerableAfter`.
+    - **Power-up:** logikanya hanya di `PowerUp.applyTo(Player p)`. Hapus `Player.applyPowerUp`. `Player` cukup menyediakan setter yang menahan nilai maksimal.
+    - **Jeda langkah:** setiap entity yang bergerak (`Player`, `NormalEnemy`, `BossEnemy`, `Bubble`) punya `moveCooldown`. `update(dt, ...)` menguranginya, dan entity hanya boleh melangkah kalau `moveCooldown <= 0`. Setelah melangkah, `moveCooldown = 1.0 / kecepatanEfektif`. Untuk player di Water Tile, kecepatan efektifnya dikali 0.5.
+    - **Chase Enemy:** jarak deteksi diukur dengan jarak Manhattan (`Position.distanceTo`), dan CHASE terjadi kalau jaraknya ≤ 3. Kalau target dalam jarak deteksi tapi tidak ada jalur BFS (misalnya terhalang Gate CLOSED), enemy tetap patrol.
+    - **Tsunami:** pilih baris atau kolom secara acak (50:50), yang melewati posisi target. Di fase 2, tambah satu baris atau kolom yang bersebelahan (acak atas/bawah atau kiri/kanan, yang masih di dalam map).
+    - **Bubble Attack fase 2:** gelembung pertama ke posisi target. Gelembung kedua ke player lain kalau mode co-op. Di mode 1 player, gelembung kedua ke tile acak yang bisa dilalui dalam jarak 2 tile dari target, dan bukan tile yang sama.
+    - **Gerak boss:** boss hanya bergerak saat COOLDOWN, 1 langkah menuju player hidup terdekat lewat BFS, dengan `BossEnemy.SPEED`, dan tidak boleh keluar dari area pertarungan. Saat WARNING dan ACTIVE, boss diam.
+    - **Area pertarungan boss (sementara, sampai dijawab asisten):** kotak `x` 9 sampai 12 dan `y` 5 sampai 8 (0-indexed), yaitu kolom 10–13 dan baris 6–9 di layout spek. Simpan sebagai konstanta `Leviathan.ARENA_MIN` dan `Leviathan.ARENA_MAX` supaya mudah diganti.
+
+15. **Keputusan lanjutan (menjawab semua `BELUM DIATUR`).**
+    - **Aturan umum:** detail kecil yang hanya berpengaruh di dalam satu fitur boleh diputuskan sendiri oleh PIC-nya. Tulis keputusannya di Javadoc method itu dan kabari grup. Yang menyangkut class milik orang lain wajib ditambahkan ke AGENTS.md dulu.
+    - **Pembagian kerja `GameEngine` dan `Game`:** `GameEngine` tidak berisi aturan game. Setiap loop hanya memanggil method `Game` di dalam lock:
+      - `input-loop`: `game.handleCommand(InputCommand cmd)`. PAUSE ditangani `GameEngine` sendiri lewat `pause()` (bagian F09) dan tidak diteruskan ke `Game`. NONE tidak diteruskan sama sekali.
+      - `enemy-loop`: `game.updateEnemies(double dt)`
+      - `bomb-map-loop`: `game.updateBombsAndMap(double dt)`, termasuk mengurangi timer, mengurus explosion, mengurus Gate, dan mengecek WIN/LOSE
+      - `render-loop`: `frame = view.buildFrame(game)` di dalam lock, lalu `view.showFrame(frame)` di luar lock
+      Kalau `Game.update` sudah ada, method itu boleh dihapus.
+    - **Bisa dilewati atau tidak:**
+      - `Game.isWalkableForPlayer(Position)`: di dalam map, tile bisa dilalui (bukan Gate CLOSED), tidak ada block aktif, bomb aktif, enemy, atau boss.
+      - `Game.isWalkableForEnemy(Position)`: sama, tapi player **tidak** menghalangi (kontak memberi damage) dan enemy lain tetap menghalangi.
+      - Water Tile bisa dilewati semuanya.
+    - **Tipe enemy** ditentukan di bagian `[patrol]` file map dengan format `x,y TYPE x1,y1 x2,y2 ...` (TYPE = `PATROL` atau `CHASE`). Enemy yang tidak punya baris patrol diam di spawn-nya.
+    - **Patrol:** jalur bolak-balik melalui titik-titik patrol. Antar titik bergerak 1 tile per langkah mengikuti BFS. Kalau langkah berikutnya terhalang, enemy menunggu di tempat dan mencoba lagi di langkah berikutnya.
+    - **Bomb:** memilih REMOTE sebelum punya Remote Detonator ditolak di `selectBomb` (pilihan tidak berubah). DETONATE meledakkan **semua** Remote Bomb aktif milik player itu. Override `RemoteBomb.trigger` boleh dihapus kalau isinya sama dengan `Bomb.trigger`.
+    - **Damage berulang:**
+      - Source damage untuk kontak dengan enemy atau boss adalah objek enemy itu sendiri.
+      - Explosion tetap memberi damage selama 0,5 detik ke siapa pun yang masuk ke `affectedTiles`, dengan source objek explosion itu.
+      - `Player.clearDamageSources()` dipanggil di `Game.respawnPlayer`, supaya enemy yang sama bisa memberi damage lagi setelah invulnerable habis.
+    - **Respawn:** tile dianggap terisi kalau ada block, bomb, enemy, boss, atau player lain, atau tile-nya tidak bisa dilalui. Kalau tidak ada tile kosong sama sekali, player tetap ditaruh di spawn dan peringatan dicatat ke log.
+    - **Target terdekat:** kalau dua player sama jauhnya, pilih player dengan index lebih kecil (P1).
+    - **Boss:**
+      - Siklus dimulai dari COOLDOWN (5 detik, tidak vulnerable), supaya pemain punya jeda di awal.
+      - Kalau tidak ada target hidup, boss tetap di COOLDOWN dan tidak menyerang.
+      - "Pola yang bisa dipakai" untuk Leviathan adalah keempat polanya, dengan syarat tidak mengulang pola sebelumnya.
+      - Arah hadap boss untuk Angler Smash ditentukan saat WARNING, menghadap target pada sumbu yang selisihnya paling besar. Kalau selisihnya sama, pakai sumbu horizontal.
+      - Tile serangan area yang berada di luar map dibuang.
+      - `BossEnemy.showWarning` dihapus. View membaca `boss.getLockedTiles()` dan `BossAttackState` untuk menampilkan `!`.
+      - `Enemy.move(Direction, Game)` tetap ada sebagai helper untuk subclass.
+    - **Bubble:**
+      - Lintasan bergerak horizontal dulu, lalu vertikal, dari boss ke target. Lintasan berhenti sebelum block atau Gate CLOSED.
+      - Seluruh tile lintasan ditampilkan sebagai `!` saat WARNING.
+      - Gelembung dibuat saat ACTIVE dimulai dan bergerak sepanjang lintasan, dengan kecepatan diatur supaya tiba tepat di akhir 0,75 detik.
+      - Player kena damage kalau berada di tile yang sedang ditempati gelembung.
+    - **MapValidator:**
+      - Jumlah setiap simbol spawn dihitung. Lebih dari satu `P`, `B`, atau `X`, atau jumlah `E` selain 5, berarti map tidak valid.
+      - Spawn boleh berada di Water Tile, tapi tidak boleh di Gate, Switch, atau block.
+    - **Argumen null:** factory dan constructor melempar `IllegalArgumentException`. Method update dan aksi mengabaikan null (tidak melakukan apa-apa).
+    - **B03 Map Maker:** detailnya diputuskan Rafeb sebagai PIC. Syarat minimal: layout awal berisi `#` di pinggir dan `.` di dalam, input yang tidak valid memunculkan pesan lalu meminta input ulang, map wajib lolos `MapValidator` sebelum disimpan ke `config/custom/<nama>.txt`, dan `[patrol]` boleh kosong.
+
+## Acuan materi kuliah (WAJIB diikuti)
+
+Semua kode harus sesuai dengan materi kuliah IF2010 (slide 01 sampai 20) dan gaya praktikum. Kalau ada cara lain yang lebih "modern" tapi tidak ada di materi, **pakai cara yang ada di materi**. Tabel ini merangkum kaidahnya:
+
+| Materi | Kaidah di tubes |
+|---|---|
+| 01, 02 Kelas dan Objek | Satu class mewakili satu konsep dengan atribut (state) dan method (perilaku). Constructor memakai `this.x = x;`. Constructor yang lain memanggil `this(...)`. |
+| 02-2, 08 Enkapsulasi dan Access Control | Pakai akses **paling ketat**. Atribut `private` (atau `protected` kalau memang dipakai subclass). **Tidak ada atribut `public`** kecuali konstanta `public static final`. Akses atribut lewat getter dan setter. |
+| 03 Inheritance | Constructor subclass memanggil `super(...)` di baris pertama. Pakai inheritance hanya untuk relasi "is-a". Untuk relasi "has-a" pakai komposisi. Pakai `final` untuk method atau class yang tidak boleh di-override atau diturunkan. |
+| 03-2 Abstract | Class yang punya method abstrak harus `abstract`. Perilaku yang beda per subclass dibuat abstract di parent, bukan pakai `if`. |
+| 04 Interface | Interface berisi signature tanpa body, dan dipakai sebagai tipe (misalnya variabel bertipe `GameView`). Satu class boleh `implements` beberapa interface. |
+| 05 Polymorphism dan Dynamic Binding | Panggil method lewat referensi tipe parent, misalnya `for (Enemy e : enemies) e.update(dt, this);`. Hindari rantai `instanceof` kalau bisa diganti method yang di-override. Selalu tulis `@Override`. |
+| 06 Number dan String | Konversi teks ke angka pakai `Integer.parseInt` dan tangkap `NumberFormatException`. Teks panjang (render map, HUD) dibangun dengan `StringBuilder`. |
+| 07 Package | Nama package huruf kecil. Satu file satu class publik. Letak file sesuai nama package. |
+| 09 Nested dan Inner Class | Class yang hanya dipakai di satu tempat boleh dijadikan inner class `private` (contoh: loop `Runnable` di `GameEngine`). Kalau tidak butuh akses ke atribut outer class, pakai `static` nested class. |
+| 10 Initializing Field | Inisialisasi atribut di constructor. Konstanta pakai `static final` dan langsung diberi nilai. |
+| 11 Generics | `EntityManager<T extends GameEntity>` (bounded type parameter). Boleh pakai wildcard `? extends` untuk parameter yang hanya dibaca. Jangan membuat `new T()` atau array generik (type erasure). |
+| 12 Exceptions | Exception sendiri `extends Exception` dan namanya berakhiran `Exception`. Bungkus exception lain dengan **chained exception**, misalnya `throw new InvalidMapException("File map tidak bisa dibaca", e);`. Urutkan `catch` dari yang paling spesifik. Pakai `finally` untuk menutup resource. Jangan menelan exception dengan `catch` kosong. |
+| 13 Concurrency | Lihat kontrak no. 3: `Runnable`, `Thread`, `synchronized`, `interrupt`, `join`. |
+| 14 Collections | Deklarasikan dengan tipe interface: `List<Enemy> enemies = new ArrayList<>();`, `Map<Position, Tile>`, `Set<Object>`, `Queue<Position>`. Telusuri dengan for-each. **Kalau perlu menghapus elemen sambil menelusuri (misalnya enemy mati atau explosion selesai), pakai `Iterator` dan `it.remove()`**, jangan `list.remove()` di dalam for-each. |
+| 15 Enum | Nilai enum huruf besar. Enum boleh punya field dan constructor seperti contoh `Planet`, misalnya `Direction(int dx, int dy)` dan `PowerUpType(char symbol)`. Pakai `switch` untuk enum. Pakai `values()` untuk menelusuri semua nilai. |
+| 17 Design Pattern | Singleton untuk `GameLogger`, sesuai contoh `SingleObject` di materi. Pola lain (Factory, Strategy, State, Event Notification, MVC) dijelaskan di buklet dengan istilah dan struktur yang sama dengan materi dan presentasi kelompok. |
+| 18 SOLID | SRP, OCP, LSP, ISP, dan DIP dijelaskan di buklet dengan contoh dari kode tubes. Interface dibuat kecil dan spesifik (ISP). |
+| 19 Reflection | Tidak wajib. Ide untuk BXX Kreativitas: sistem plugin seperti studi kasus 19-3, misalnya memuat pola serangan boss tambahan dari folder `plugin/` dengan `Class.forName` dan `getDeclaredConstructor().newInstance()`. |
+| 20 JUnit | Tidak wajib. Kalau sempat, tes unit gaya JUnit 4 (`@Test`, `assertEquals`) untuk BFS, MapLoader, dan Explosion, ditaruh di folder `test/`. |
+
+Gaya penulisan mengikuti praktikum: loop eksplisit (for atau for-each), percabangan `if`/`switch` yang jelas, dan komentar singkat bahasa Indonesia di atas method. Lambda dan anonymous class boleh untuk hal kecil (misalnya `Predicate` untuk BFS), tapi jangan pakai stream chain.
 
 ## Konvensi kode
 
@@ -102,7 +220,7 @@ src/nangorblast/
 
 - `main` hanya berisi kode stabil dan dokumen. Release M2 dibuat dari `main`.
 - `dev` adalah branch integrasi. Semua fitur di-PR ke `dev`, dan `dev` baru di-merge ke `main` saat rilis.
-- **Satu branch per fitur dari spek**, dibuat dari `dev` terbaru dan di-PR balik ke `dev`:
+- **Satu branch per fitur dari spek.** Semua branch di tabel ini **sudah dibuat** dari `dev` dan sudah ada di GitHub. Jangan membuat branch fitur baru dengan nama lain. Setiap branch di-PR balik ke `dev`:
 
 | Fitur | Nama branch | PIC |
 |---|---|---|
@@ -122,16 +240,16 @@ src/nangorblast/
 | B04 Local Multiplayer | `B04-LocalMultiplayer` | Ahsan |
 | B05 Design Pattern | `B05-DesignPattern` | semua |
 
-- Perbaikan bug di `dev` pakai branch `FIX-<deskripsi-singkat>`, misalnya `FIX-gate-tidak-menutup`.
+- Perbaikan bug di `dev` pakai branch `FIX-<short-description>` dalam bahasa Inggris, misalnya `FIX-gate-not-closing`.
 - Aturan branch per fitur:
   1. **Satu orang, satu branch aktif.** Selesaikan satu fitur, PR, merge ke `dev`, baru buka fitur berikutnya.
   2. **PR kecil dan cepat.** Tidak perlu menunggu sempurna, asal `make build` sukses dan tidak merusak fitur lain.
-  3. **Selalu buat branch dari `dev` terbaru.** Kalau fitur butuh fitur lain (misalnya F02 butuh F01), tunggu yang dibutuhkan masuk `dev` dulu.
-  4. Branch boleh dihapus setelah di-merge.
+  3. **Sebelum mulai kerja di sebuah branch, tarik `dev` terbaru ke branch itu** (terminal: `git checkout F0x-...` lalu `git pull origin dev`. GitHub Desktop: **Branch → Merge into current branch… → pilih `dev`**, jangan pakai "Update from main"), karena branch dibuat lebih awal dan bisa ketinggalan. Lakukan juga sebelum membuat PR. Kalau fitur butuh fitur lain (misalnya F02 butuh F01), tunggu yang dibutuhkan masuk `dev` dulu.
+  4. Jangan hapus branch setelah di-merge, supaya riwayat per fitur tetap terlihat untuk buklet.
 - Tujuannya sesuai Pedoman di spek: kalau satu fitur bermasalah, cukup revert merge-nya tanpa mengganggu fitur lain.
-- Format pesan commit: `[kode] pesan singkat`, misalnya `[F07] tambah BFS di GameMap`, `[B02] bomb kick dasar`, `[DOC] update README`, `[FIX] gate tidak menutup saat ada bomb`, `[SETUP] skeleton dan Makefile`.
+- Pesan commit dalam **bahasa Inggris**, format `[code] short message` dengan kata kerja bentuk perintah (add, fix, update, remove), misalnya `[F07] add BFS pathfinding to GameMap`, `[B02] add basic bomb kick`, `[DOC] update README`, `[FIX] gate not closing when bomb is on tile`, `[SETUP] add class skeleton and Makefile`.
 - PR ke `dev` wajib `make build` sukses dan dicek sekilas oleh satu anggota lain sebelum merge. Kalau mendesak, boleh merge sendiri asal dikabari di grup.
-- Sebelum mulai kerja, selalu `git pull` dari `dev` dulu.
+- Setiap hari sebelum mulai kerja, jalankan `git pull origin dev` di branch yang sedang dikerjakan.
 - Repo punya `.gitattributes` berisi `* text=auto` dan `Makefile text eol=lf` supaya line ending Windows tidak merusak Makefile.
 
 ## Format file map: `config/blue_resort.txt`
@@ -285,9 +403,9 @@ Kontrol P1 ada di F02, kontrol P2 ada di bagian Bonus B04. Daftar tombol di How 
 | Generics | `EntityManager<T extends GameEntity>` |
 | Exceptions | `InvalidMapException`, tambah exception lain kalau perlu (misalnya untuk aksi yang tidak valid) |
 | Collections | `List`, `Map<Position, ...>`, `Set` untuk `damagedBy`, `Queue` untuk BFS |
-| Concurrency | 4 thread di `GameEngine` dan `ReentrantLock` |
+| Concurrency | 4 thread (inner class `Runnable`) di `GameEngine` dengan `synchronized` pada satu objek lock |
 
-- **Design pattern (minimal 2):** Factory (`BombFactory`), Strategy (`AttackPattern`), State (`GameState`, `EnemyState`, `BossAttackState`). MVC (`GameController`, `Game`, `GameView`) juga bisa dihitung untuk bonus B05.
+- **Design pattern (minimal 2):** Singleton (`GameLogger`, dari materi 17-1), Factory (`BombFactory`), Strategy (`AttackPattern`), State (`GameState`, `EnemyState`, `BossAttackState`), dan Event Notification (`GameEventBus`, dari presentasi kelompok). MVC (`GameController`, `Game`, `GameView`) juga bisa dihitung untuk bonus B05.
 - **SOLID (minimal 3):** SRP (`MapLoader`, `MapValidator`, `GameMap` dipisah), OCP (pola boss baru cukup tambah class `AttackPattern`), LSP (semua subclass `Bomb` bisa dipakai lewat tipe `Bomb`), DIP (`GameController` bergantung ke interface `GameView` dan `InputHandler`).
 
 ## Bonus (semua diambil)
@@ -296,7 +414,7 @@ Aturan: bonus dikerjakan di branch masing-masing (lihat Git workflow) dan baru d
 
 | Bonus | PIC | Ringkasan implementasi |
 |---|---|---|
-| B05 Design Pattern | semua (Rafa merangkum di buklet) | 5 pola: Factory (`BombFactory`, pembuatan entity dari map), Strategy (`AttackPattern`), State (`GameState`, `EnemyState`, `BossAttackState`), Observer (`GameEventBus` dan listener), MVC (`Game` sebagai model, `GameView` sebagai view, `GameController` sebagai controller). Tiap pola wajib dijelaskan alasan dan lokasi kodenya di buklet. |
+| B05 Design Pattern | semua (Rafa merangkum di buklet) | 5 pola: Singleton (`GameLogger`), Factory (`BombFactory`, pembuatan entity dari map), Strategy (`AttackPattern`), Event Notification (`GameEventBus` dan listener), dan State (`GameState`, `EnemyState`, `BossAttackState`). MVC (`Game` sebagai model, `GameView` sebagai view, `GameController` sebagai controller) sebagai cadangan. Tiap pola wajib dijelaskan alasan dan lokasi kodenya di buklet. |
 | B02 Bomb Kick | Ahsan | Player yang berjalan ke tile bomb menendangnya. Bomb meluncur ke arah gerak player sampai bertemu block, bomb lain, entity, Gate CLOSED, atau batas map. Fuse tetap berjalan dan aturan Explosion tetap berlaku saat bomb bergerak. |
 | B03 Map Maker | Rafeb | Editor map di CLI (dan GUI kalau sempat): pasang block, spawn, enemy, power-up, exit, Water, Switch, Gate. Map wajib lolos `MapValidator` sebelum disimpan ke `config/custom/<nama>.txt` dengan format yang sama seperti `blue_resort.txt`. Menu Start Game bisa memilih map. |
 | B01 GUI | Rafa dan Rafeb | Java Swing (tanpa install library tambahan). `SwingView implements GameView` dan `SwingInputHandler implements InputHandler`. Logic game tidak berubah. |
