@@ -27,7 +27,9 @@ public class ReinforcedBlock extends Block {
      */
     @Override
     public boolean isDestructible(BombType bomb) {
-        // TODO
-        return false;
+        if (bomb == null) {
+            return false;
+        }
+        return bomb == BombType.PUMPED;
     }
 }
