@@ -2,6 +2,7 @@ package nangorblast.enemy.boss;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 
 import nangorblast.core.Game;
 import nangorblast.core.Position;
@@ -16,10 +17,10 @@ public class Tsunami implements AttackPattern {
     public static final int PHASE_2_LINES = 2;
     public static final double DURATION = 1.5;
 
-    private int lines;
+    private final Random random;
 
     public Tsunami() {
-        this.lines = LINES;
+        this.random = new Random();
     }
 
     /**
@@ -42,8 +43,31 @@ public class Tsunami implements AttackPattern {
      */
     @Override
     public List<Position> getWarningTiles(BossEnemy boss, Player target, Game game) {
-        // TODO
-        return new ArrayList<>();
+        List<Position> tiles = new ArrayList<>();
+        if (target == null || game == null) {
+            return tiles;
+        }
+        int width = game.getCurrentMap().getWidth();
+        int height = game.getCurrentMap().getHeight();
+        boolean horizontalLine = random.nextBoolean();
+        int line = horizontalLine ? target.getPosition().getY() : target.getPosition().getX();
+        addLine(tiles, horizontalLine, line, width, height);
+
+        if (boss != null && boss.getCurrentPhase() >= 2) {
+            List<Integer> adjacentLines = new ArrayList<>();
+            int limit = horizontalLine ? height : width;
+            if (line > 0) {
+                adjacentLines.add(line - 1);
+            }
+            if (line + 1 < limit) {
+                adjacentLines.add(line + 1);
+            }
+            if (!adjacentLines.isEmpty()) {
+                int secondLine = adjacentLines.get(random.nextInt(adjacentLines.size()));
+                addLine(tiles, horizontalLine, secondLine, width, height);
+            }
+        }
+        return tiles;
     }
 
     /**
@@ -61,7 +85,15 @@ public class Tsunami implements AttackPattern {
      */
     @Override
     public void execute(BossEnemy boss, Game game, double dt) {
-        // TODO
+        if (boss == null || game == null) {
+            return;
+        }
+        List<Position> attackTiles = boss.getLockedTiles();
+        for (Player player : game.getPlayers()) {
+            if (player.isAlive() && attackTiles.contains(player.getPosition())) {
+                game.damagePlayer(player, boss.getCurrentActivation());
+            }
+        }
     }
 
     /**
@@ -77,7 +109,6 @@ public class Tsunami implements AttackPattern {
      */
     @Override
     public double getDuration(int phase) {
-        // TODO
         return DURATION;
     }
 
@@ -93,7 +124,18 @@ public class Tsunami implements AttackPattern {
      */
     @Override
     public boolean grantsVulnerability() {
-        // TODO
-        return false;
+        return true;
+    }
+
+    private void addLine(List<Position> tiles, boolean horizontalLine, int line, int width, int height) {
+        if (horizontalLine) {
+            for (int x = 0; x < width; x++) {
+                tiles.add(new Position(x, line));
+            }
+        } else {
+            for (int y = 0; y < height; y++) {
+                tiles.add(new Position(line, y));
+            }
+        }
     }
 }
