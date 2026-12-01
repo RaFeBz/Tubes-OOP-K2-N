@@ -76,6 +76,16 @@ public class GamePanel extends JPanel {
     }
 
     /**
+     * Mengatur ukuran panel agar muat di ruang maxWidth x maxHeight (piksel layar).
+     * Ukuran normal PANEL_WIDTH x PANEL_HEIGHT dipakai kalau muat. Kalau tidak (layar kecil atau skala Windows besar),
+     * ukuran dikecilkan dengan rasio yang sama, dan paintComponent ikut mengecilkan gambar.
+     */
+    public void fitInside(int maxWidth, int maxHeight) {
+        double scale = Math.min(1.0, Math.min(maxWidth / (double) PANEL_WIDTH, maxHeight / (double) PANEL_HEIGHT));
+        setPreferredSize(new Dimension((int) (PANEL_WIDTH * scale), (int) (PANEL_HEIGHT * scale)));
+    }
+
+    /**
      * Menghentikan timer animasi. Wajib dipanggil sebelum window ditutup, karena timer yang masih jalan membuat
      * thread Swing tetap hidup dan program tidak bisa keluar.
      */
@@ -148,6 +158,7 @@ public class GamePanel extends JPanel {
         Graphics2D g2 = (Graphics2D) g.create();
         try {
             applyRenderingHints(g2);
+            fitToPanel(g2);
             drawScreen(g2);
             effects.drawOverlay(g2, PANEL_WIDTH, PANEL_HEIGHT);
         } finally {
@@ -163,6 +174,21 @@ public class GamePanel extends JPanel {
         g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+    }
+
+    /**
+     * Semua gambar dibuat dalam ukuran tetap PANEL_WIDTH x PANEL_HEIGHT. Kalau ukuran panel sebenarnya berbeda,
+     * gambar di-scale dengan rasio yang sama dan diletakkan di tengah, jadi seluruh map selalu tampil utuh.
+     */
+    private void fitToPanel(Graphics2D g2) {
+        if (getWidth() <= 0 || getHeight() <= 0) {
+            return;
+        }
+        double scale = Math.min(getWidth() / (double) PANEL_WIDTH, getHeight() / (double) PANEL_HEIGHT);
+        double offsetX = (getWidth() - PANEL_WIDTH * scale) / 2.0;
+        double offsetY = (getHeight() - PANEL_HEIGHT * scale) / 2.0;
+        g2.translate(offsetX, offsetY);
+        g2.scale(scale, scale);
     }
 
     private void drawScreen(Graphics2D g2) {
