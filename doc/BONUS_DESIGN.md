@@ -1,6 +1,6 @@
-# BONUS_DESIGN.md: Desain B01 GUI dan BXX Kreativitas
+# BONUS_DESIGN.md: Desain B01 GUI dan bonus kreativitas (B06 sampai B08)
 
-Dokumen ini acuan desain untuk B01 (GUI Swing) dan BXX Kreativitas (audio, achievement, leaderboard, easter egg). PIC: Rafa. Baca bersama AGENTS.md. Kalau ada yang bertentangan, AGENTS.md yang menang.
+Dokumen ini acuan desain untuk B01 (GUI Swing) dan bonus kreativitas: B06 Soundtrack (soundtrack dan efek bunyi), B07 Achievement (achievement, ranking, leaderboard), dan B08 Easter Egg. PIC: Rafa. Baca bersama AGENTS.md. Kalau ada yang bertentangan, AGENTS.md yang menang.
 
 ## 0. Aturan umum
 
@@ -127,11 +127,11 @@ Kerjakan per tahap. Setiap tahap: `make build` dan `make run` sukses, coba `make
 |---|---|---|---|
 | 1 | `B01-GUI` | Bagian 1 (tanpa audio dan bonus) dan GUI fungsional: semua tile, entity, HUD, dan layar tampil dengan bentuk sederhana, input jalan, `make run-gui` bisa dimainkan sampai WIN/LOSE | `[B01] add Swing GUI view and input` |
 | 2 | `B01-GUI` | Bagian 2 lengkap: palet, sprite detail, animasi, efek, HUD, layar | `[B01] add Blue Resort visual design and effects` |
-| 3 | `BXX-Kreativitas` (dari `dev` setelah B01 di-merge) | Bagian 5: audio | `[BXX] add dynamic MIDI soundtrack and sound effects` |
-| 4 | `BXX-Kreativitas` | Bagian 3 dan 7: ranking, achievement, leaderboard | `[BXX] add achievements, ranking, and leaderboard` |
-| 5 | `BXX-Kreativitas` | Bagian 6: easter egg | `[BXX] add easter eggs` |
+| 3 | `B06-Soundtrack` (dari `dev` terbaru setelah B01 di-merge) | Bagian 5: audio | `[B06] add dynamic MIDI soundtrack and sound effects` |
+| 4 | `B07-Achievement` (dari `dev` terbaru) | Bagian 3 dan 7: ranking, achievement, leaderboard | `[B07] add achievements, ranking, and leaderboard` |
+| 5 | `B08-EasterEgg` (dari `dev` terbaru) | Bagian 6: easter egg | `[B08] add easter eggs` |
 
-Setelah tahap 1, tambahkan ke AGENTS.md: package baru (`view.gui`, `audio`, `bonus`), PIC BXX adalah Rafa, dan rujukan ke dokumen ini.
+Setelah tahap 1, tambahkan ke AGENTS.md: package baru (`view.gui`, `audio`, `bonus`), PIC B06, B07, dan B08 adalah Rafa, dan rujukan ke dokumen ini.
 
 ## 5. Audio (`javax.sound.midi`)
 

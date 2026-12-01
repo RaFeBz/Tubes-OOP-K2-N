@@ -5,6 +5,7 @@ import java.io.IOException;
 import org.jline.terminal.Terminal;
 import org.jline.terminal.TerminalBuilder;
 
+import nangorblast.audio.AudioManager;
 import nangorblast.controller.GameController;
 import nangorblast.core.GameLogger;
 import nangorblast.input.KeyboardInputHandler;
@@ -15,6 +16,7 @@ import nangorblast.view.SwingView;
 /**
  * Titik masuk program Nangor Blast.
  * Tanpa argumen: mode CLI. Argumen GUI_ARGUMENT (dipakai "make run-gui"): mode GUI Swing (B01).
+ * Audio (B06) aktif di kedua mode dan selalu ditutup saat program keluar.
  */
 public class Main {
 
@@ -22,10 +24,16 @@ public class Main {
     public static final String UNKNOWN_ARGUMENT = "Argumen tidak dikenal: ";
 
     public static void main(String[] args) {
-        if (args.length > 0 && args[0].equals(GUI_ARGUMENT)) {
-            runGui();
-        } else {
-            runCli(args);
+        AudioManager audio = new AudioManager();
+        audio.open();
+        try {
+            if (args.length > 0 && args[0].equals(GUI_ARGUMENT)) {
+                runGui(audio);
+            } else {
+                runCli(args, audio);
+            }
+        } finally {
+            audio.close();
         }
     }
 
@@ -33,11 +41,11 @@ public class Main {
      * Mode GUI: GameController yang sama dipakai dengan SwingView dan SwingInputHandler (DIP, kontrak no. 9).
      * Window selalu ditutup di blok finally, termasuk setelah tombol close window ditekan.
      */
-    private static void runGui() {
+    private static void runGui(AudioManager audio) {
         SwingInputHandler input = new SwingInputHandler();
         SwingView view = new SwingView(input, Thread.currentThread());
         try {
-            new GameController(view, input).showMenu();
+            new GameController(view, input, audio).showMenu();
         } finally {
             view.close();
         }
@@ -48,7 +56,7 @@ public class Main {
      * dan menutupnya di blok finally, termasuk kalau terjadi exception.
      * Argumen yang tidak dikenal ditampilkan sebagai pesan error.
      */
-    private static void runCli(String[] args) {
+    private static void runCli(String[] args, AudioManager audio) {
         Terminal terminal = null;
         KeyboardInputHandler input = null;
         try {
@@ -60,7 +68,7 @@ public class Main {
             CliView view = new CliView(terminal);
             if (args.length == 0) {
                 input = new KeyboardInputHandler(terminal);
-                new GameController(view, input).showMenu();
+                new GameController(view, input, audio).showMenu();
             } else {
                 view.showError(UNKNOWN_ARGUMENT + args[0]);
             }
