@@ -1,6 +1,6 @@
 package nangorblast.block;
 
-import java.util.concurrent.ThreadLocalRandom;
+import java.util.Random;
 import nangorblast.bomb.BombType;
 import nangorblast.core.Position;
 import nangorblast.powerup.PowerUp;
@@ -12,6 +12,7 @@ import nangorblast.powerup.PowerUpType;
 public class DestructibleBlock extends Block {
 
     public static final double POWERUP_DROP_CHANCE = 0.3;
+    private static final Random RANDOM = new Random();
 
     // null kalau tidak di-set lewat [hidden_powerup]; saat itu pakai peluang POWERUP_DROP_CHANCE.
     private final PowerUp hiddenPowerUp;
@@ -62,13 +63,13 @@ public class DestructibleBlock extends Block {
         }
 
         // Undian peluang 30% untuk memunculkan power-up acak.
-        double roll = ThreadLocalRandom.current().nextDouble();
+        double roll = RANDOM.nextDouble();
         if (roll >= POWERUP_DROP_CHANCE) {
             return null;
         }
 
         PowerUpType[] types = PowerUpType.values();
-        int randomIndex = ThreadLocalRandom.current().nextInt(types.length);
+        int randomIndex = RANDOM.nextInt(types.length);
         return new PowerUp(currentPos, types[randomIndex]);
     }
 
