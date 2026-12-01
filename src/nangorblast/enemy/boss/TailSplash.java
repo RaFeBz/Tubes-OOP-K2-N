@@ -44,12 +44,12 @@ public class TailSplash implements AttackPattern {
             return tiles;
         }
         Position center = boss.getPosition();
-        for (int y = -radius; y <= radius; y++) {
-            for (int x = -radius; x <= radius; x++) {
-                if (x == 0 && y == 0) {
+        for (int dy = -radius; dy <= radius; dy++) {
+            for (int dx = -radius; dx <= radius; dx++) {
+                if (dx == 0 && dy == 0) {
                     continue;
                 }
-                Position tile = new Position(center.getX() + x, center.getY() + y);
+                Position tile = new Position(center.getX() + dx, center.getY() + dy);
                 if (game.getCurrentMap().isInside(tile)) {
                     tiles.add(tile);
                 }
@@ -76,8 +76,9 @@ public class TailSplash implements AttackPattern {
         if (boss == null || game == null) {
             return;
         }
+        List<Position> attackTiles = boss.getLockedTiles();
         for (Player player : game.getPlayers()) {
-            if (player.isAlive() && boss.getLockedTiles().contains(player.getPosition())) {
+            if (player.isAlive() && attackTiles.contains(player.getPosition())) {
                 game.damagePlayer(player, boss.getCurrentActivation());
             }
         }

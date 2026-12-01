@@ -79,8 +79,9 @@ public class AnglerSmash implements AttackPattern {
         if (boss == null || game == null) {
             return;
         }
+        List<Position> attackTiles = boss.getLockedTiles();
         for (Player player : game.getPlayers()) {
-            if (player.isAlive() && boss.getLockedTiles().contains(player.getPosition())) {
+            if (player.isAlive() && attackTiles.contains(player.getPosition())) {
                 game.damagePlayer(player, boss.getCurrentActivation());
             }
         }

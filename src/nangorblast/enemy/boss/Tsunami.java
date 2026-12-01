@@ -49,13 +49,13 @@ public class Tsunami implements AttackPattern {
         }
         int width = game.getCurrentMap().getWidth();
         int height = game.getCurrentMap().getHeight();
-        boolean row = random.nextBoolean();
-        int line = row ? target.getPosition().getY() : target.getPosition().getX();
-        addLine(tiles, row, line, width, height);
+        boolean horizontalLine = random.nextBoolean();
+        int line = horizontalLine ? target.getPosition().getY() : target.getPosition().getX();
+        addLine(tiles, horizontalLine, line, width, height);
 
         if (boss != null && boss.getCurrentPhase() >= 2) {
             List<Integer> adjacentLines = new ArrayList<>();
-            int limit = row ? height : width;
+            int limit = horizontalLine ? height : width;
             if (line > 0) {
                 adjacentLines.add(line - 1);
             }
@@ -63,7 +63,8 @@ public class Tsunami implements AttackPattern {
                 adjacentLines.add(line + 1);
             }
             if (!adjacentLines.isEmpty()) {
-                addLine(tiles, row, adjacentLines.get(random.nextInt(adjacentLines.size())), width, height);
+                int secondLine = adjacentLines.get(random.nextInt(adjacentLines.size()));
+                addLine(tiles, horizontalLine, secondLine, width, height);
             }
         }
         return tiles;
@@ -87,8 +88,9 @@ public class Tsunami implements AttackPattern {
         if (boss == null || game == null) {
             return;
         }
+        List<Position> attackTiles = boss.getLockedTiles();
         for (Player player : game.getPlayers()) {
-            if (player.isAlive() && boss.getLockedTiles().contains(player.getPosition())) {
+            if (player.isAlive() && attackTiles.contains(player.getPosition())) {
                 game.damagePlayer(player, boss.getCurrentActivation());
             }
         }
@@ -125,8 +127,8 @@ public class Tsunami implements AttackPattern {
         return true;
     }
 
-    private void addLine(List<Position> tiles, boolean row, int line, int width, int height) {
-        if (row) {
+    private void addLine(List<Position> tiles, boolean horizontalLine, int line, int width, int height) {
+        if (horizontalLine) {
             for (int x = 0; x < width; x++) {
                 tiles.add(new Position(x, line));
             }

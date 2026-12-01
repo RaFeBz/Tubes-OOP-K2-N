@@ -54,6 +54,7 @@ public class BubbleAttack implements AttackPattern {
     public List<Position> getWarningTiles(BossEnemy boss, Player target, Game game) {
         List<Position> warningTiles = new ArrayList<>();
         paths.clear();
+        projectiles.clear();
         preparedActivation = null;
         if (boss == null || target == null || game == null) {
             return warningTiles;
@@ -62,18 +63,18 @@ public class BubbleAttack implements AttackPattern {
         List<Position> targets = new ArrayList<>();
         targets.add(target.getPosition());
         if (boss.getCurrentPhase() >= 2) {
-            Position otherTarget = null;
+            Position secondTarget = null;
             for (Player player : game.getPlayers()) {
                 if (player != target && player.isAlive()) {
-                    otherTarget = player.getPosition();
+                    secondTarget = player.getPosition();
                     break;
                 }
             }
-            if (otherTarget == null) {
-                otherTarget = chooseNearbyTileTarget(target, game);
+            if (secondTarget == null) {
+                secondTarget = chooseNearbyTileTarget(target, game);
             }
-            if (otherTarget != null) {
-                targets.add(otherTarget);
+            if (secondTarget != null) {
+                targets.add(secondTarget);
             }
         }
 
@@ -126,8 +127,9 @@ public class BubbleAttack implements AttackPattern {
 
         for (Bubble bubble : projectiles) {
             bubble.update(dt, game);
+            List<Position> traversed = bubble.getTraversedTiles();
             for (Player player : game.getPlayers()) {
-                if (player.isAlive() && bubble.getPosition().equals(player.getPosition())) {
+                if (player.isAlive() && traversed.contains(player.getPosition())) {
                     game.damagePlayer(player, activation);
                 }
             }
@@ -174,7 +176,7 @@ public class BubbleAttack implements AttackPattern {
     }
 
     public List<Bubble> getProjectiles() {
-        return projectiles;
+        return new ArrayList<>(projectiles);
     }
 
     private Position chooseNearbyTileTarget(Player target, Game game) {
