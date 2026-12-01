@@ -33,7 +33,11 @@ public abstract class Block extends GameEntity {
      * Dipakai oleh: Game.destroyBlock.
      */
     public void destroy() {
-        // TODO
+        // Jika block sudah tidak aktif (sudah hancur), tidak perlu diproses ulang.
+        if (!isActive()) {
+            return;
+        }
+        deactivate();
     }
 
     /**
@@ -48,6 +52,6 @@ public abstract class Block extends GameEntity {
      */
     @Override
     public void update(double dt, Game game) {
-        // TODO
+        // Block tidak memiliki logika pembaruan berbasis waktu.
     }
 }
