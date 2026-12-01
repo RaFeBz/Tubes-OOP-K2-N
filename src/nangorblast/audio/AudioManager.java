@@ -29,12 +29,19 @@ import nangorblast.event.GameEventType;
  * Pembagian thread supaya tidak ada masalah lock:
  * - onEvent (thread game) dan observe (thread utama) dipanggil di dalam lock game. Keduanya hanya mencatat
  *   permintaan ke atribut, tidak pernah menyentuh sequencer atau synthesizer.
- * - Method lain (applyChanges, pause, resume, toggleMute, playMenuMusic, startSession) hanya dipanggil thread utama
+ *   pendingEffects dan pendingJingle ditulis onEvent dan dibaca observe, dua-duanya di dalam lock game,
+ *   jadi sudah aman tanpa lock tambahan.
+ * - Method lain (applyChanges, pause, resume, toggleMute, playMenuMusic, startSession) dipanggil thread utama
  *   (GameController) di luar lock game. Hanya method-method ini yang memulai atau menghentikan sequencer.
+ * - Thread audio-open (openInBackground) ikut memanggil applyChanges begitu audio siap. Semua method publik
+ *   yang menyentuh atribut bersama memakai synchronized pada objek AudioManager ini, jadi dua thread tidak bisa
+ *   berjalan bersamaan di dalamnya. Lock game dan lock AudioManager hanya bersarang satu arah (game lalu audio,
+ *   lewat observe), dan thread audio-open tidak pernah mengambil lock game, jadi tidak ada deadlock.
  * Kalau MIDI tidak tersedia, semua method tidak melakukan apa-apa dan game tetap jalan tanpa suara.
  */
 public class AudioManager implements GameEventListener {
 
+    public static final String AUDIO_OPEN_THREAD_NAME = "audio-open";
     public static final float MENU_TEMPO = 0.85f;
     public static final float NORMAL_TEMPO = 1.0f;
     public static final float PHASE_TWO_TEMPO = 1.1f;
@@ -57,7 +64,11 @@ public class AudioManager implements GameEventListener {
     private Synthesizer synthesizer;
     // Receiver synthesizer untuk efek bunyi yang dikirim langsung, di luar sequencer.
     private Receiver effectReceiver;
+    // available, closed, dan atribut sequencer/synthesizer dibaca dan ditulis dua thread (utama dan audio-open),
+    // jadi setiap aksesnya lewat method synchronized atau blok synchronized (this).
     private boolean available;
+    // True setelah close(). Dibaca thread audio-open supaya tidak memasang perangkat ke manager yang sudah ditutup.
+    private boolean closed;
     private boolean muted;
     private boolean paused;
 
@@ -81,6 +92,7 @@ public class AudioManager implements GameEventListener {
 
     public AudioManager() {
         this.available = false;
+        this.closed = false;
         this.muted = false;
         this.paused = false;
         this.currentSong = null;
@@ -93,46 +105,89 @@ public class AudioManager implements GameEventListener {
     }
 
     /**
-     * Membuka synthesizer dan sequencer bawaan Java, lalu menyambungkan sequencer ke synthesizer itu.
-     * Sequencer diambil tanpa sambungan otomatis (getSequencer(false)), supaya musik dan efek bunyi
-     * memakai synthesizer yang sama dan tombol mute cukup diatur di satu tempat.
-     * Kalau perangkat MIDI tidak tersedia, kejadiannya dicatat ke log dan audio dimatikan.
+     * Membuka audio di thread terpisah bernama "audio-open", supaya jendela dan menu tidak menunggu
+     * synthesizer MIDI selesai dimuat (sekitar 3 detik). Method ini langsung kembali.
      */
-    public void open() {
-        try {
-            synthesizer = MidiSystem.getSynthesizer();
-            synthesizer.open();
-            sequencer = MidiSystem.getSequencer(false);
-            sequencer.open();
-            sequencer.getTransmitter().setReceiver(synthesizer.getReceiver());
-            effectReceiver = synthesizer.getReceiver();
-            available = true;
-            GameLogger.getInstance().info("Audio MIDI siap");
-        } catch (MidiUnavailableException e) {
-            GameLogger.getInstance().error("MIDI tidak tersedia, game berjalan tanpa suara", e);
-            close();
+    public void openInBackground() {
+        Thread audioOpen = new Thread(new OpenTask(), AUDIO_OPEN_THREAD_NAME);
+        // Daemon: kalau program keluar saat audio masih dimuat, thread ini tidak menahan JVM.
+        audioOpen.setDaemon(true);
+        audioOpen.start();
+    }
+
+    /**
+     * Isi thread audio-open. Bagian yang lambat (memuat synthesizer) dikerjakan ke variabel lokal, di luar lock,
+     * lalu hasilnya dipasang ke atribut di dalam synchronized (this). Sequencer disambungkan ke synthesizer
+     * tanpa sambungan otomatis (getSequencer(false)), supaya musik dan efek bunyi memakai synthesizer yang sama.
+     * - Kalau perangkat MIDI tidak tersedia: dicatat ke log dan game berjalan tanpa suara.
+     * - Kalau close() sudah dipanggil selama pemuatan (flag closed): perangkat yang baru dibuka langsung ditutup
+     *   dan tidak dipasang, jadi tidak ada perangkat yang bocor dan program bisa keluar.
+     * - Kalau berhasil: status mute yang sempat ditekan pemain diterapkan, lalu applyChanges memutar lagu
+     *   yang diminta (musik menu) tanpa menunggu panggilan berikutnya dari thread utama.
+     */
+    private class OpenTask implements Runnable {
+
+        @Override
+        public void run() {
+            Synthesizer newSynthesizer = null;
+            Sequencer newSequencer = null;
+            Receiver newEffectReceiver = null;
+            try {
+                newSynthesizer = MidiSystem.getSynthesizer();
+                newSynthesizer.open();
+                newSequencer = MidiSystem.getSequencer(false);
+                newSequencer.open();
+                newSequencer.getTransmitter().setReceiver(newSynthesizer.getReceiver());
+                newEffectReceiver = newSynthesizer.getReceiver();
+            } catch (MidiUnavailableException e) {
+                GameLogger.getInstance().error("MIDI tidak tersedia, game berjalan tanpa suara", e);
+                closeDevices(newSequencer, newEffectReceiver, newSynthesizer);
+                return;
+            }
+            synchronized (AudioManager.this) {
+                if (closed) {
+                    closeDevices(newSequencer, newEffectReceiver, newSynthesizer);
+                    return;
+                }
+                synthesizer = newSynthesizer;
+                sequencer = newSequencer;
+                effectReceiver = newEffectReceiver;
+                available = true;
+                applyMute();
+                applyChanges();
+                GameLogger.getInstance().info("Audio MIDI siap");
+            }
         }
     }
 
     /**
      * Menghentikan musik lalu menutup semua perangkat MIDI. Aman dipanggil lebih dari sekali.
+     * Flag closed memberi tahu thread audio-open yang mungkin masih memuat synthesizer supaya tidak memasang hasilnya.
      */
-    public void close() {
+    public synchronized void close() {
+        closed = true;
         available = false;
-        if (sequencer != null) {
-            if (sequencer.isOpen()) {
-                sequencer.stop();
+        closeDevices(sequencer, effectReceiver, synthesizer);
+        sequencer = null;
+        effectReceiver = null;
+        synthesizer = null;
+    }
+
+    /**
+     * Menutup perangkat MIDI yang tidak null.
+     */
+    private static void closeDevices(Sequencer seq, Receiver receiver, Synthesizer synth) {
+        if (seq != null) {
+            if (seq.isOpen()) {
+                seq.stop();
             }
-            sequencer.close();
-            sequencer = null;
+            seq.close();
         }
-        if (effectReceiver != null) {
-            effectReceiver.close();
-            effectReceiver = null;
+        if (receiver != null) {
+            receiver.close();
         }
-        if (synthesizer != null) {
-            synthesizer.close();
-            synthesizer = null;
+        if (synth != null) {
+            synth.close();
         }
     }
 
@@ -140,7 +195,7 @@ public class AudioManager implements GameEventListener {
      * Musik menu utama: tema eksplorasi dengan tempo 0,85 kali. Kalau sequencer sedang berhenti
      * (misalnya kembali ke menu dari pause, atau setelah jingle selesai), lagu diputar ulang dari awal.
      */
-    public void playMenuMusic() {
+    public synchronized void playMenuMusic() {
         sessionOver = true;
         paused = false;
         wantedSong = Song.EXPLORATION;
@@ -155,7 +210,7 @@ public class AudioManager implements GameEventListener {
      * Dipanggil setiap Game baru dimulai (Start, main lagi, restart). Status sesi direset dan
      * tema eksplorasi diputar dari awal dengan tempo normal.
      */
-    public void startSession() {
+    public synchronized void startSession() {
         bossThemeUnlocked = false;
         phaseTwoReached = false;
         sessionOver = false;
@@ -196,7 +251,7 @@ public class AudioManager implements GameEventListener {
      * - Fase 2 boss: tempo 1,1 kali. Sisa timer di bawah 60 detik: tempo dikali 1,25 lagi.
      * - Event WIN atau LOSE: jingle diputar dan musik tidak berubah lagi sampai sesi baru.
      */
-    public void observe(Game game) {
+    public synchronized void observe(Game game) {
         readyEffects.addAll(pendingEffects);
         pendingEffects.clear();
         if (pendingJingle != null) {
@@ -231,7 +286,7 @@ public class AudioManager implements GameEventListener {
      * Menjalankan semua permintaan yang tercatat: membunyikan efek, mengganti lagu, atau mengubah tempo.
      * Dipanggil thread utama di luar lock game.
      */
-    public void applyChanges() {
+    public synchronized void applyChanges() {
         if (!available) {
             readyEffects.clear();
             return;
@@ -255,7 +310,7 @@ public class AudioManager implements GameEventListener {
      * Menghentikan musik saat game di-pause. Sequencer menyimpan posisinya, jadi resume melanjutkan
      * dari posisi yang sama.
      */
-    public void pause() {
+    public synchronized void pause() {
         if (!available || paused) {
             return;
         }
@@ -267,7 +322,7 @@ public class AudioManager implements GameEventListener {
     /**
      * Melanjutkan musik dari posisi saat pause.
      */
-    public void resume() {
+    public synchronized void resume() {
         if (!available || !paused) {
             return;
         }
@@ -281,8 +336,17 @@ public class AudioManager implements GameEventListener {
      * Menyalakan atau mematikan semua suara (tombol M). Semua channel synthesizer di-mute, jadi musik
      * tetap berjalan diam-diam dan langsung terdengar lagi saat unmute.
      */
-    public void toggleMute() {
+    public synchronized void toggleMute() {
         muted = !muted;
+        GameLogger.getInstance().info(muted ? "Suara dimatikan" : "Suara dinyalakan");
+        // Kalau audio belum siap, status muted tetap tersimpan dan diterapkan thread audio-open nanti.
+        applyMute();
+    }
+
+    /**
+     * Menyamakan mute semua channel synthesizer dengan status muted. Tidak melakukan apa-apa kalau audio belum siap.
+     */
+    private void applyMute() {
         if (!available) {
             return;
         }
@@ -292,10 +356,9 @@ public class AudioManager implements GameEventListener {
                 channel.setMute(muted);
             }
         }
-        GameLogger.getInstance().info(muted ? "Suara dimatikan" : "Suara dinyalakan");
     }
 
-    public boolean isMuted() {
+    public synchronized boolean isMuted() {
         return muted;
     }
 
