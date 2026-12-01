@@ -1,81 +1,144 @@
 package nangorblast.view;
 
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+
 import javax.swing.JFrame;
-import javax.swing.JTextArea;
+import javax.swing.SwingUtilities;
 
 import nangorblast.core.Game;
+import nangorblast.input.SwingInputHandler;
+import nangorblast.view.gui.FrameSnapshot;
+import nangorblast.view.gui.GamePanel;
 
 /**
  * Tampilan GUI dengan Java Swing (B01).
+ * Aturan thread (kontrak no. 3, BONUS_DESIGN.md bagian 1):
+ * - buildFrame dipanggil render-loop di dalam synchronized (lock), jadi di situ state game disalin ke FrameSnapshot.
+ * - Komponen Swing hanya boleh diubah di thread Swing (EDT). Karena itu setiap method tampilan menitipkan
+ *   pekerjaannya ke EDT lewat SwingUtilities.invokeLater. Pekerjaan dijalankan EDT sesuai urutan dititipkan.
  */
 public class SwingView implements GameView {
 
     public static final String WINDOW_TITLE = "Nangor Blast";
 
+    private final SwingInputHandler input;
+    // Thread yang menjalankan GameController. Di-interrupt saat window ditutup supaya program berhenti rapi.
+    private final Thread controllerThread;
+    // Snapshot hasil buildFrame terakhir. Hanya dibaca dan ditulis thread render-loop (buildFrame lalu showFrame).
+    private FrameSnapshot latestSnapshot;
+    // Dua atribut ini dibuat dan dipakai hanya di EDT (lihat createWindow).
     private JFrame window;
-    // Komponen teks monospace tempat frame ditampilkan (kontrak no. 3).
-    private JTextArea frameArea;
+    private GamePanel panel;
 
-    public SwingView() {
-        // TODO: buat window dan frameArea di sini saat B01 dikerjakan
+    /**
+     * Membuat window di EDT. Melempar IllegalArgumentException kalau input atau controllerThread null (kontrak no. 15).
+     */
+    public SwingView(SwingInputHandler input, Thread controllerThread) {
+        if (input == null || controllerThread == null) {
+            throw new IllegalArgumentException("Input dan controllerThread tidak boleh null");
+        }
+        this.input = input;
+        this.controllerThread = controllerThread;
+        this.latestSnapshot = null;
+        SwingUtilities.invokeLater(() -> createWindow());
+    }
+
+    /**
+     * Membuat JFrame berisi GamePanel. Dijalankan di EDT.
+     * Tombol close tidak langsung mematikan program: thread controller di-interrupt, sehingga GameController
+     * menghentikan engine (interrupt lalu join) seperti saat Ctrl+C di mode CLI, lalu Main menutup window.
+     */
+    private void createWindow() {
+        panel = new GamePanel();
+        panel.addKeyListener(input);
+        window = new JFrame(WINDOW_TITLE);
+        window.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
+        window.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent e) {
+                controllerThread.interrupt();
+            }
+        });
+        window.add(panel);
+        window.setResizable(false);
+        window.pack();
+        window.setLocationRelativeTo(null);
+        window.setVisible(true);
+        panel.requestFocusInWindow();
     }
 
     @Override
     public void showMenu() {
-        // TODO
+        SwingUtilities.invokeLater(() -> panel.showMenu());
     }
 
     @Override
     public void showHowToPlay() {
-        // TODO
+        SwingUtilities.invokeLater(() -> panel.showHowToPlay());
     }
 
     /**
-     * Membangun teks satu frame (map dan HUD) dari state game, tanpa menyentuh komponen Swing.
-     * Aturan (kontrak no. 3, B01):
-     * - Isi frame sama dengan CliView.buildFrame, karena logic dan tampilan dasar tidak berubah di mode GUI.
-     * - Hanya membaca state dan menyusun teks dengan StringBuilder.
-     * Kondisi gagal:
-     * - game null: return string kosong.
-     * Contoh:
-     * - Awal permainan Blue Resort: 10 baris map lalu HUD, sama seperti tampilan CLI.
+     * Menyalin state game ke FrameSnapshot baru, tanpa menyentuh komponen Swing.
+     * Snapshot disimpan untuk showFrame. Teks yang dikembalikan (score dan timer) dipakai sebagai judul window.
+     * Kondisi gagal: game null, return string kosong.
      * Dipakai oleh: GameEngine.RenderLoop, di dalam synchronized (lock).
      */
     @Override
     public String buildFrame(Game game) {
-        // TODO
-        return "";
+        if (game == null) {
+            return "";
+        }
+        latestSnapshot = new FrameSnapshot(game);
+        return WINDOW_TITLE + " - Score " + latestSnapshot.getScore()
+                + " - Timer " + (int) latestSnapshot.getTimer();
     }
 
     /**
-     * Menampilkan frame di frameArea (komponen teks monospace).
-     * Aturan (kontrak no. 3, B01):
-     * - Ganti isi frameArea dengan teks frame.
-     * - PIC memutuskan: perubahan komponen Swing dilakukan lewat SwingUtilities.invokeLater, karena method ini
-     *   dipanggil dari thread render-loop, bukan dari thread Swing.
-     * Kondisi gagal:
-     * - frame null: tidak melakukan apa-apa.
-     * Contoh:
-     * - showFrame(buildFrame(game)): window berisi map dan HUD terbaru.
+     * Menyerahkan snapshot terakhir ke panel lewat invokeLater, lalu panel menggambar ulang di EDT.
+     * Kondisi gagal: frame null atau belum ada snapshot, tidak melakukan apa-apa.
      * Dipakai oleh: GameEngine.RenderLoop, di luar synchronized (lock).
      */
     @Override
     public void showFrame(String frame) {
-        // TODO
+        if (frame == null || latestSnapshot == null) {
+            return;
+        }
+        FrameSnapshot snapshot = latestSnapshot;
+        SwingUtilities.invokeLater(() -> {
+            window.setTitle(frame);
+            panel.showGame(snapshot);
+        });
     }
 
     @Override
     public void showPauseMenu() {
-        // TODO
+        SwingUtilities.invokeLater(() -> panel.showPause());
     }
 
     @Override
     public void showError(String message) {
-        // TODO
+        SwingUtilities.invokeLater(() -> panel.showError(message));
     }
 
+    /**
+     * Menampilkan hasil WIN atau LOSE. Dipanggil GameController setelah engine berhenti, jadi game aman dibaca
+     * tanpa lock (tidak ada thread lain yang mengubahnya).
+     */
     @Override
     public void showGameOver(Game game) {
-        // TODO
+        if (game == null) {
+            return;
+        }
+        FrameSnapshot snapshot = new FrameSnapshot(game);
+        SwingUtilities.invokeLater(() -> panel.showResult(snapshot));
+    }
+
+    /**
+     * Menutup window. Dipanggil Main saat program selesai. Setelah semua window ditutup, thread Swing ikut
+     * berhenti dan program bisa keluar.
+     */
+    public void close() {
+        SwingUtilities.invokeLater(() -> window.dispose());
     }
 }
