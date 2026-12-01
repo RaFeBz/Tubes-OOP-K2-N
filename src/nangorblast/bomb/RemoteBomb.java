@@ -30,26 +30,10 @@ public class RemoteBomb extends Bomb {
      */
     @Override
     public void update(double dt, Game game) {
-        // TODO
+        // Sengaja kosong: Remote Bomb tidak punya fuse.
     }
 
-    /**
-     * Menandai Remote Bomb supaya meledak, karena DETONATE atau terkena ledakan lain.
-     * Aturan (F02, F03):
-     * - Diledakkan pakai aksi DETONATE oleh pemiliknya.
-     * - Terkena explosion lain juga membuatnya meledak (chain).
-     * - Bomb yang sudah triggered tidak dipicu ulang.
-     * - Isinya sama dengan Bomb.trigger(). Override ini boleh dihapus saat implementasi (kontrak no. 15).
-     * Kondisi gagal:
-     * - Bomb sudah triggered atau sudah meledak: tidak melakukan apa-apa.
-     * Contoh:
-     * - P1 menekan Q: Remote Bomb milik P1 triggered.
-     * Dipakai oleh: Game.detonateRemote, Game.explodeBomb (chain).
-     */
-    @Override
-    public void trigger() {
-        // TODO
-    }
+    // trigger() tidak di-override: perilakunya sama dengan Bomb.trigger() (kontrak no. 15).
 
     @Override
     public int getBossDamage() {

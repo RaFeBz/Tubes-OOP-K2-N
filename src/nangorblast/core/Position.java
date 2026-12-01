@@ -36,8 +36,7 @@ public class Position {
      * Dipakai oleh: Game.movePlayer, Explosion.spread, GameMap.findPath, pola serangan boss.
      */
     public Position move(Direction d) {
-        // TODO
-        return this;
+        return new Position(x + d.getDx(), y + d.getDy());
     }
 
     /**
@@ -54,8 +53,7 @@ public class Position {
      * Dipakai oleh: ChaseEnemy, Game.getNearestAlivePlayer.
      */
     public int distanceTo(Position p) {
-        // TODO
-        return 0;
+        return Math.abs(x - p.x) + Math.abs(y - p.y);
     }
 
     // equals dan hashCode wajib ada supaya Position bisa dipakai sebagai key Map dan isi Set.

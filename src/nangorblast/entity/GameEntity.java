@@ -40,7 +40,7 @@ public abstract class GameEntity {
      * Dipakai oleh: Block.destroy, Enemy.takeDamage, Explosion.update, PowerUp saat diambil.
      */
     public void deactivate() {
-        // TODO
+        active = false;
     }
 
     /**

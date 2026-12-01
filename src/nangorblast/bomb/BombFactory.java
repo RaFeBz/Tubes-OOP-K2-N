@@ -23,7 +23,18 @@ public class BombFactory {
      * Dipakai oleh: Game.placeBomb.
      */
     public Bomb create(BombType type, Position pos, Player owner) {
-        // TODO
-        return null;
+        if (type == null || pos == null || owner == null) {
+            throw new IllegalArgumentException("Jenis bomb, posisi, dan pemilik tidak boleh null");
+        }
+        int range = owner.getBlastRange();
+        switch (type) {
+            case PUMPED:
+                return new PumpedBomb(pos, owner, range);
+            case REMOTE:
+                return new RemoteBomb(pos, owner, range);
+            case NORMAL:
+            default:
+                return new NormalBomb(pos, owner, range);
+        }
     }
 }
