@@ -1,5 +1,8 @@
 package nangorblast.view;
 
+import java.awt.GraphicsEnvironment;
+import java.awt.Insets;
+import java.awt.Rectangle;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 
@@ -61,11 +64,31 @@ public class SwingView implements GameView {
             }
         });
         window.add(panel);
+        // setResizable dipanggil sebelum pack, karena di Windows tebal bingkai jendela berubah saat diubah.
         window.setResizable(false);
+        // pack pertama membuat bingkai jendela (insets) diketahui, lalu ukuran panel disesuaikan dengan layar.
+        window.pack();
+        fitPanelToScreen();
         window.pack();
         window.setLocationRelativeTo(null);
         window.setVisible(true);
+        // Di Windows, bingkai jendela kadang berubah setelah tampil. Kalau isi panel jadi tidak pas, pack ulang.
+        if (!panel.getSize().equals(panel.getPreferredSize())) {
+            window.pack();
+        }
         panel.requestFocusInWindow();
+    }
+
+    /**
+     * Membatasi ukuran panel supaya jendela (panel ditambah bingkai) muat di area layar yang bisa dipakai,
+     * yaitu layar tanpa taskbar. Ukuran jendela tetap diatur pack(), bukan setSize.
+     */
+    private void fitPanelToScreen() {
+        Rectangle usable = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+        Insets frame = window.getInsets();
+        int maxWidth = usable.width - frame.left - frame.right;
+        int maxHeight = usable.height - frame.top - frame.bottom;
+        panel.fitInside(maxWidth, maxHeight);
     }
 
     @Override
@@ -135,10 +158,13 @@ public class SwingView implements GameView {
     }
 
     /**
-     * Menutup window. Dipanggil Main saat program selesai. Setelah semua window ditutup, thread Swing ikut
-     * berhenti dan program bisa keluar.
+     * Menghentikan timer animasi lalu menutup window. Dipanggil Main saat program selesai. Setelah semua window
+     * ditutup dan tidak ada timer yang berjalan, thread Swing ikut berhenti dan program bisa keluar.
      */
     public void close() {
-        SwingUtilities.invokeLater(() -> window.dispose());
+        SwingUtilities.invokeLater(() -> {
+            panel.stopAnimation();
+            window.dispose();
+        });
     }
 }

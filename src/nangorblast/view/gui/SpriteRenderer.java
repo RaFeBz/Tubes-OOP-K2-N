@@ -12,263 +12,430 @@ import java.awt.Stroke;
 import nangorblast.map.MapLoader;
 
 /**
- * Menggambar setiap jenis objek di satu tile dengan bentuk Java2D sederhana (B01 tahap 1).
+ * Menggambar setiap objek di satu tile (B01 tahap 2). Bentuk dasarnya sprite pixel art dari SpriteLibrary,
+ * lalu animasinya dihitung dari jam animasi (detik): ombak bergeser, bomb berdenyut, power-up melayang,
+ * player berkedip saat invulnerable, dan aura boss saat vulnerable.
  * Semua method menerima koordinat piksel pojok kiri atas tile (px, py).
  */
 public class SpriteRenderer {
 
     public static final int TILE_SIZE = 48;
-    // Jarak tepi gambar dari pinggir tile.
-    public static final int PADDING = 6;
+    // Satu piksel sprite 16 x 16 menjadi kotak 3 x 3 di layar.
+    public static final int SCALE = TILE_SIZE / SpriteLibrary.SIZE;
+    public static final int ICON_SCALE = 2;
     public static final float HALF_ALPHA = 0.5f;
-    public static final Font ICON_FONT = new Font(Font.MONOSPACED, Font.BOLD, 18);
-    public static final BasicStroke THIN_STROKE = new BasicStroke(2f);
+    public static final float DIM_ALPHA = 0.3f;
+    public static final Font WARNING_FONT = new Font(Font.SANS_SERIF, Font.BOLD, 30);
     public static final BasicStroke THICK_STROKE = new BasicStroke(3f);
-    public static final Font WARNING_FONT = new Font(Font.SANS_SERIF, Font.BOLD, 28);
+
+    // Kecepatan animasi
+    public static final double WATER_DRIFT_PIXELS_PER_SECOND = 4.0;
+    public static final double FRAME_SECONDS = 0.35;
+    public static final double WALK_FRAME_SECONDS = 0.12;
+    public static final double BLINK_PER_SECOND = 10.0;
+    public static final double WARNING_PULSE_SPEED = 12.0;
+    public static final double FLOAT_SPEED = 3.0;
+    public static final int FLOAT_PIXELS = 4;
+    public static final double BOMB_PULSE_SPEED = 6.0;
+    public static final double BOMB_FAST_PULSE_SPEED = 20.0;
+    public static final double BOMB_PULSE_AMOUNT = 0.08;
+    // Fuse di bawah angka ini membuat bomb berdenyut lebih cepat (tanda hampir meledak).
+    public static final double FUSE_WARNING_SECONDS = 1.0;
+    public static final double REMOTE_BLINK_SECONDS = 0.5;
+
+    private final SpriteLibrary library;
+
+    public SpriteRenderer() {
+        this.library = new SpriteLibrary();
+    }
+
+    // ===== Tile =====
 
     /**
-     * Menggambar tile dasar sesuai simbolnya. Tile lantai diberi warna selang-seling supaya grid terlihat.
+     * Lantai pasir. Tile selang-seling dicerminkan supaya pola titik pasir tidak terlihat berulang.
      */
-    public void drawTile(Graphics2D g, char symbol, int px, int py, boolean pendingClose, boolean alternate) {
-        g.setColor(alternate ? Palette.SAND_ALT : Palette.SAND);
-        g.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-        switch (symbol) {
-            case MapLoader.WATER:
-                drawWater(g, px, py);
-                break;
-            case MapLoader.SWITCH:
-                drawSwitch(g, px, py);
-                break;
-            case MapLoader.GATE_CLOSED:
-                drawGate(g, px, py, true, pendingClose);
-                break;
-            case MapLoader.GATE_OPEN:
-                drawGate(g, px, py, false, pendingClose);
-                break;
-            default:
-                break;
-        }
-    }
-
-    // Air: kotak biru dengan satu garis ombak.
-    private void drawWater(Graphics2D g, int px, int py) {
-        g.setColor(Palette.WATER);
-        g.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-        g.setColor(Palette.WATER_WAVE);
-        Stroke old = g.getStroke();
-        g.setStroke(THIN_STROKE);
-        int midY = py + TILE_SIZE / 2;
-        g.drawArc(px + PADDING, midY - PADDING, TILE_SIZE / 3, PADDING * 2, 0, 180);
-        g.drawArc(px + TILE_SIZE / 2, midY - PADDING, TILE_SIZE / 3, PADDING * 2, 180, 180);
-        g.setStroke(old);
-    }
-
-    // Switch: kerang setengah lingkaran.
-    private void drawSwitch(Graphics2D g, int px, int py) {
-        g.setColor(Palette.SWITCH);
-        g.fillArc(px + PADDING, py + PADDING * 2, TILE_SIZE - PADDING * 2, TILE_SIZE - PADDING * 2, 0, 180);
-        g.setColor(Palette.SWITCH_LIGHT);
-        g.drawArc(px + PADDING, py + PADDING * 2, TILE_SIZE - PADDING * 2, TILE_SIZE - PADDING * 2, 0, 180);
+    public void drawFloor(Graphics2D g, int px, int py, boolean alternate) {
+        library.getSand().draw(g, px, py, SCALE, alternate);
     }
 
     /**
-     * Gate CLOSED: 4 batang bambu. Gate OPEN: hanya 2 tiang di pinggir.
-     * Gate yang menunggu tile kosong (pendingClose) digambar setengah transparan.
+     * Air dengan ombak yang bergeser terus ke kanan. Baris yang berbeda digeser berbeda supaya tidak kaku.
      */
-    private void drawGate(Graphics2D g, int px, int py, boolean closed, boolean pendingClose) {
-        Composite old = g.getComposite();
-        if (pendingClose) {
-            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, HALF_ALPHA));
-        }
-        int barWidth = TILE_SIZE / 8;
-        int gap = TILE_SIZE / 4;
-        for (int i = 0; i < 4; i++) {
-            boolean edgeBar = i == 0 || i == 3;
-            if (closed || edgeBar) {
-                int barX = px + gap / 2 + i * gap - barWidth / 2;
-                g.setColor(Palette.GATE);
-                g.fillRect(barX, py + 2, barWidth, TILE_SIZE - 4);
-                g.setColor(Palette.GATE_LINE);
-                g.drawRect(barX, py + 2, barWidth, TILE_SIZE - 4);
-            }
-        }
-        g.setComposite(old);
-    }
-
-    // Exit: pelampung merah putih.
-    public void drawExit(Graphics2D g, int px, int py) {
-        int size = TILE_SIZE - PADDING * 2;
-        g.setColor(Palette.EXIT_RED);
-        g.fillOval(px + PADDING, py + PADDING, size, size);
-        g.setColor(Palette.EXIT_WHITE);
-        g.fillArc(px + PADDING, py + PADDING, size, size, 45, 90);
-        g.fillArc(px + PADDING, py + PADDING, size, size, 225, 90);
-        g.setColor(Palette.SAND);
-        g.fillOval(px + TILE_SIZE / 2 - PADDING, py + TILE_SIZE / 2 - PADDING, PADDING * 2, PADDING * 2);
+    public void drawWater(Graphics2D g, int px, int py, int row, double time) {
+        int offset = (int) (time * WATER_DRIFT_PIXELS_PER_SECOND) + row * 5;
+        library.getWater().drawWrapped(g, px, py, SCALE, offset);
     }
 
     /**
-     * Block: tembok karang (#), peti kayu (D), atau peti berlapis besi (R).
+     * Switch kerang. Setelah Gate berubah, kerang bercahaya sebentar sebagai tanda Switch baru diinjak.
+     */
+    public void drawSwitch(Graphics2D g, int px, int py, boolean glowing, double time) {
+        drawFloor(g, px, py, false);
+        if (glowing) {
+            int alpha = 120 + (int) (80 * Math.sin(time * WARNING_PULSE_SPEED));
+            g.setColor(Palette.withAlpha(Palette.SWITCH_LIGHT, alpha));
+            g.fillOval(px + SCALE, py + SCALE * 3, TILE_SIZE - SCALE * 2, TILE_SIZE - SCALE * 4);
+        }
+        library.getShell().draw(g, px, py, SCALE, false);
+    }
+
+    /**
+     * Gerbang bambu di atas pasir. Gate yang menunggu tile kosong (pendingClose) digambar terbuka, ditambah
+     * bayangan gerbang tertutup setengah transparan, sebagai tanda "akan menutup".
+     */
+    public void drawGate(Graphics2D g, int px, int py, char symbol, boolean pendingClose) {
+        drawFloor(g, px, py, false);
+        boolean closed = symbol == MapLoader.GATE_CLOSED;
+        library.getGate(closed).draw(g, px, py, SCALE, false);
+        if (pendingClose && !closed) {
+            drawWithAlpha(g, library.getGate(true), px, py, HALF_ALPHA);
+        }
+    }
+
+    /**
+     * Exit pelampung. Setelah semua enemy dan boss kalah, pelampung bersinar emas dan berkedip (hadiah).
+     */
+    public void drawExit(Graphics2D g, int px, int py, boolean open, double time) {
+        if (open) {
+            int alpha = 110 + (int) (90 * Math.sin(time * FLOAT_SPEED * 2));
+            g.setColor(Palette.withAlpha(Palette.POWER_UP, alpha));
+            g.fillOval(px - SCALE, py - SCALE, TILE_SIZE + SCALE * 2, TILE_SIZE + SCALE * 2);
+        }
+        library.getBuoy().draw(g, px, py, SCALE, false);
+    }
+
+    // ===== Block =====
+
+    /**
+     * Tembok karang (#), peti kayu (D), atau peti kayu dengan pelat besi di keempat sudut (R).
      */
     public void drawBlock(Graphics2D g, char symbol, int px, int py) {
         if (symbol == MapLoader.INDESTRUCTIBLE) {
-            g.setColor(Palette.CORAL_SHADOW);
-            g.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-            g.setColor(Palette.CORAL);
-            g.fillRoundRect(px, py, TILE_SIZE - 3, TILE_SIZE - 3, PADDING * 2, PADDING * 2);
+            library.getCoral().draw(g, px, py, SCALE, false);
             return;
         }
-        g.setColor(Palette.CRATE);
-        g.fillRect(px + 2, py + 2, TILE_SIZE - 4, TILE_SIZE - 4);
-        g.setColor(Palette.CRATE_LINE);
-        g.drawRect(px + 2, py + 2, TILE_SIZE - 4, TILE_SIZE - 4);
-        g.drawLine(px + 2, py + 2, px + TILE_SIZE - 2, py + TILE_SIZE - 2);
-        g.drawLine(px + TILE_SIZE - 2, py + 2, px + 2, py + TILE_SIZE - 2);
+        library.getCrate().draw(g, px, py, SCALE, false);
         if (symbol == MapLoader.REINFORCED) {
-            g.setColor(Palette.IRON_PLATE);
-            int plate = PADDING * 2;
-            g.fillRect(px + 2, py + 2, plate, plate);
-            g.fillRect(px + TILE_SIZE - 2 - plate, py + 2, plate, plate);
-            g.fillRect(px + 2, py + TILE_SIZE - 2 - plate, plate, plate);
-            g.fillRect(px + TILE_SIZE - 2 - plate, py + TILE_SIZE - 2 - plate, plate, plate);
+            drawIronPlate(g, px + SCALE, py + SCALE);
+            drawIronPlate(g, px + TILE_SIZE - SCALE * 5, py + SCALE);
+            drawIronPlate(g, px + SCALE, py + TILE_SIZE - SCALE * 5);
+            drawIronPlate(g, px + TILE_SIZE - SCALE * 5, py + TILE_SIZE - SCALE * 5);
+        }
+    }
+
+    // Pelat besi 4 x 4 piksel sprite dengan outline dan satu paku terang.
+    private void drawIronPlate(Graphics2D g, int x, int y) {
+        int size = SCALE * 4;
+        g.setColor(Palette.OUTLINE);
+        g.fillRect(x, y, size, size);
+        g.setColor(Palette.IRON_PLATE);
+        g.fillRect(x + SCALE, y + SCALE, SCALE * 2, SCALE * 2);
+        g.setColor(Palette.WHITE);
+        g.fillRect(x + SCALE, y + SCALE, SCALE, SCALE);
+    }
+
+    // ===== Objek di atas tile =====
+
+    /**
+     * Bayangan oval di bawah entity supaya terlihat berdiri di atas lantai, bukan menempel.
+     */
+    public void drawShadow(Graphics2D g, int px, int py) {
+        g.setColor(Palette.SHADOW);
+        g.fillOval(px + SCALE * 3, py + TILE_SIZE - SCALE * 4, TILE_SIZE - SCALE * 6, SCALE * 3);
+    }
+
+    /**
+     * Power-up: koin emas dengan ikon, melayang naik turun pelan. seed membuat tiap koin tidak bergerak serempak.
+     */
+    public void drawPowerUp(Graphics2D g, char symbol, int px, int py, double time, int seed) {
+        int lift = (int) Math.round(Math.sin(time * FLOAT_SPEED + seed) * FLOAT_PIXELS);
+        drawShadow(g, px, py);
+        int coinSize = SpriteLibrary.SIZE * ICON_SCALE;
+        int coinX = px + (TILE_SIZE - coinSize) / 2;
+        int coinY = py + (TILE_SIZE - coinSize) / 2 - lift;
+        library.getCoin().draw(g, coinX, coinY, ICON_SCALE, false);
+        PixelSprite icon = library.getPowerUpIcon(symbol);
+        if (icon != null) {
+            int iconSize = SpriteLibrary.ICON_SIZE * ICON_SCALE;
+            icon.draw(g, coinX + (coinSize - iconSize) / 2, coinY + (coinSize - iconSize) / 2, ICON_SCALE, false);
         }
     }
 
     /**
-     * Power-up: koin kuning dengan huruf simbolnya (+, f, s, r, h).
+     * Bomb berdenyut (membesar dan mengecil). Saat sisa fuse di bawah FUSE_WARNING_SECONDS denyutnya jauh lebih
+     * cepat. Normal dan Pumped punya sumbu dengan percikan, Remote punya lampu yang berkedip.
      */
-    public void drawPowerUp(Graphics2D g, char symbol, int px, int py) {
-        int size = TILE_SIZE - PADDING * 3;
-        int offset = (TILE_SIZE - size) / 2;
-        g.setColor(Palette.POWER_UP);
-        g.fillOval(px + offset, py + offset, size, size);
-        g.setColor(Palette.POWER_UP_ICON);
-        drawCenteredText(g, String.valueOf(symbol), ICON_FONT, px, py);
+    public void drawBomb(Graphics2D g, char symbol, double fuseLeft, int px, int py, double time) {
+        boolean remote = symbol == FrameSnapshot.REMOTE_BOMB;
+        double speed = !remote && fuseLeft < FUSE_WARNING_SECONDS ? BOMB_FAST_PULSE_SPEED : BOMB_PULSE_SPEED;
+        double pulse = 1.0 + BOMB_PULSE_AMOUNT * Math.sin(time * speed);
+        drawShadow(g, px, py);
+        Graphics2D copy = (Graphics2D) g.create();
+        try {
+            // Skala di sekitar pusat tile, jadi bomb membesar ke segala arah.
+            copy.translate(px + TILE_SIZE / 2.0, py + TILE_SIZE / 2.0);
+            copy.scale(pulse, pulse);
+            copy.translate(-TILE_SIZE / 2.0, -TILE_SIZE / 2.0);
+            library.getBomb(symbol).draw(copy, 0, 0, SCALE, false);
+            if (remote) {
+                boolean lightOn = ((int) (time / REMOTE_BLINK_SECONDS)) % 2 == 0;
+                drawPixel(copy, 0, 0, 8, 3, lightOn ? Palette.REMOTE_LIGHT_ON : Palette.REMOTE_LIGHT_OFF);
+                drawPixel(copy, 0, 0, 8, 2, Palette.OUTLINE);
+            } else {
+                drawFuse(copy, time);
+            }
+        } finally {
+            copy.dispose();
+        }
+    }
+
+    // Sumbu 3 piksel di kanan atas bomb, dengan percikan yang berganti warna 2 frame.
+    private void drawFuse(Graphics2D g, double time) {
+        drawPixel(g, 0, 0, 10, 3, Palette.FUSE);
+        drawPixel(g, 0, 0, 11, 2, Palette.FUSE);
+        boolean sparkFrame = animationFrame(time, 1.0 / BLINK_PER_SECOND) == 0;
+        if (sparkFrame) {
+            drawPixel(g, 0, 0, 12, 1, Palette.FUSE_SPARK);
+        } else {
+            drawPixel(g, 0, 0, 13, 0, Palette.WHITE);
+            drawPixel(g, 0, 0, 12, 1, Palette.FUSE_SPARK);
+        }
     }
 
     /**
-     * Bomb: lingkaran dengan warna sesuai jenisnya. Pumped lebih besar.
+     * Ledakan berupa cipratan air. life = sisa umur (1 baru muncul, 0 hampir hilang): warnanya memudar dan
+     * butiran air terlempar makin jauh dari tengah tile. Tile pusat punya inti putih lebih besar.
      */
-    public void drawBomb(Graphics2D g, char symbol, int px, int py) {
-        int padding = PADDING + 2;
-        Color color = Palette.NORMAL_BOMB;
-        if (symbol == FrameSnapshot.PUMPED_BOMB) {
-            color = Palette.PUMPED_BOMB;
-            padding = PADDING;
-        } else if (symbol == FrameSnapshot.REMOTE_BOMB) {
-            color = Palette.REMOTE_BOMB;
-        }
-        int size = TILE_SIZE - padding * 2;
-        g.setColor(color);
-        g.fillOval(px + padding, py + padding, size, size);
-        g.setColor(Palette.FUSE_SPARK);
-        g.fillOval(px + TILE_SIZE / 2 + PADDING, py + PADDING / 2, PADDING, PADDING);
-    }
-
-    // Ledakan: cipratan air biru muda.
-    public void drawExplosion(Graphics2D g, int px, int py) {
-        g.setColor(Palette.EXPLOSION_EDGE);
+    public void drawExplosion(Graphics2D g, FrameSnapshot.Cell cell, int px, int py) {
+        double life = Math.max(0.0, Math.min(1.0, cell.getValue()));
+        int alpha = 110 + (int) (145 * life);
+        g.setColor(Palette.withAlpha(Palette.EXPLOSION_EDGE, alpha));
         g.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-        g.setColor(Palette.EXPLOSION_CORE);
-        g.fillOval(px + PADDING, py + PADDING, TILE_SIZE - PADDING * 2, TILE_SIZE - PADDING * 2);
+        boolean center = cell.getSymbol() == FrameSnapshot.EXPLOSION_CENTER;
+        int coreInset = center ? SCALE * 2 : SCALE * 4;
+        g.setColor(Palette.withAlpha(Palette.EXPLOSION_CORE, alpha));
+        g.fillOval(px + coreInset, py + coreInset, TILE_SIZE - coreInset * 2, TILE_SIZE - coreInset * 2);
+        // 4 butiran air bergerak keluar ke arah pojok tile.
+        int spread = (int) ((1.0 - life) * SCALE * 5);
+        int middle = TILE_SIZE / 2 - SCALE;
+        g.setColor(Palette.withAlpha(Palette.WHITE, alpha));
+        g.fillRect(px + middle - spread, py + middle - spread, SCALE * 2, SCALE * 2);
+        g.fillRect(px + middle + spread, py + middle - spread, SCALE * 2, SCALE * 2);
+        g.fillRect(px + middle - spread, py + middle + spread, SCALE * 2, SCALE * 2);
+        g.fillRect(px + middle + spread, py + middle + spread, SCALE * 2, SCALE * 2);
     }
 
-    // Warning serangan boss: tile merah transparan dengan tanda '!'.
-    public void drawWarning(Graphics2D g, int px, int py) {
-        g.setColor(Palette.WARNING);
+    /**
+     * Warning serangan boss: tile merah yang berdenyut dengan tanda '!' di tengah.
+     */
+    public void drawWarning(Graphics2D g, int px, int py, double time) {
+        double wave = 0.5 + 0.5 * Math.sin(time * WARNING_PULSE_SPEED);
+        g.setColor(Palette.withAlpha(Palette.WARNING, 70 + (int) (100 * wave)));
         g.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-        g.setColor(Color.WHITE);
-        drawCenteredText(g, "!", WARNING_FONT, px, py);
-    }
-
-    // Gelembung Bubble Attack.
-    public void drawBubble(Graphics2D g, int px, int py) {
-        g.setColor(Palette.BUBBLE);
-        g.fillOval(px + PADDING, py + PADDING, TILE_SIZE - PADDING * 2, TILE_SIZE - PADDING * 2);
-        g.setColor(Color.WHITE);
-        g.fillOval(px + PADDING * 2, py + PADDING * 2, PADDING, PADDING);
-    }
-
-    /**
-     * Ubur-ubur: kubah dan tentakel. Chase Enemy berwarna merah muda, dan matanya terlihat saat mengejar.
-     */
-    public void drawEnemy(Graphics2D g, char symbol, int px, int py) {
-        boolean chaseType = symbol == FrameSnapshot.CHASE_ENEMY || symbol == FrameSnapshot.CHASING_ENEMY;
-        g.setColor(chaseType ? Palette.JELLY_CHASE : Palette.JELLY_PATROL);
-        int domeWidth = TILE_SIZE - PADDING * 2;
-        g.fillArc(px + PADDING, py + PADDING, domeWidth, domeWidth, 0, 180);
-        Stroke old = g.getStroke();
-        g.setStroke(THICK_STROKE);
-        int tentacleTop = py + PADDING + domeWidth / 2;
-        for (int i = 1; i <= 3; i++) {
-            int tx = px + PADDING + i * domeWidth / 4;
-            g.drawLine(tx, tentacleTop, tx, py + TILE_SIZE - PADDING);
-        }
-        g.setStroke(old);
-        if (symbol == FrameSnapshot.CHASING_ENEMY) {
-            g.setColor(Color.BLACK);
-            g.fillOval(px + TILE_SIZE / 3, py + TILE_SIZE / 3, PADDING, PADDING);
-            g.fillOval(px + TILE_SIZE * 2 / 3 - PADDING, py + TILE_SIZE / 3, PADDING, PADDING);
-        }
+        g.setColor(Palette.withAlpha(Palette.WARNING, 230));
+        g.drawRect(px + 1, py + 1, TILE_SIZE - 3, TILE_SIZE - 3);
+        g.setFont(WARNING_FONT);
+        FontMetrics metrics = g.getFontMetrics();
+        int textX = px + (TILE_SIZE - metrics.stringWidth("!")) / 2;
+        int textY = py + (TILE_SIZE - metrics.getHeight()) / 2 + metrics.getAscent();
+        g.setColor(Palette.OUTLINE);
+        g.drawString("!", textX + 2, textY + 2);
+        g.setColor(Palette.WHITE);
+        g.drawString("!", textX, textY);
     }
 
     /**
-     * Leviathan: kepala bulat dengan sirip dan mata. Warnanya lebih gelap di fase 2.
-     * Garis tepi putih saat sedang vulnerable.
+     * Area serangan boss saat ACTIVE (dibaca dari tile yang dikunci boss). Gayanya mengikuti bentuk serangan:
+     * - ATTACK_WAVE (Tsunami): air gelap dengan garis buih yang bergerak;
+     * - ATTACK_SPLASH (Tail Splash, Angler Smash): cipratan putih dengan cincin yang melebar;
+     * - ATTACK_TRAIL (Bubble Attack): hanya jejak titik, karena damage ada di posisi gelembung.
      */
-    public void drawBoss(Graphics2D g, FrameSnapshot.BossInfo boss, int px, int py) {
-        boolean phaseTwo = boss.getPhase() >= 2;
-        g.setColor(Palette.BOSS_FIN);
-        int[] finX = {px + TILE_SIZE / 2 - PADDING, px + TILE_SIZE / 2, px + TILE_SIZE / 2 + PADDING};
-        int[] finY = {py + PADDING * 2, py, py + PADDING * 2};
-        g.fillPolygon(finX, finY, 3);
-        g.setColor(phaseTwo ? Palette.BOSS_SCALE_PHASE_2 : Palette.BOSS_SCALE);
-        g.fillOval(px + 2, py + PADDING, TILE_SIZE - 4, TILE_SIZE - PADDING - 2);
-        g.setColor(phaseTwo ? Palette.BOSS_EYE_PHASE_2 : Palette.BOSS_EYE);
-        g.fillOval(px + TILE_SIZE / 4, py + TILE_SIZE / 3, PADDING + 2, PADDING + 2);
-        g.fillOval(px + TILE_SIZE * 3 / 4 - PADDING - 2, py + TILE_SIZE / 3, PADDING + 2, PADDING + 2);
-        if (boss.isVulnerable()) {
-            g.setColor(Color.WHITE);
+    public void drawAttack(Graphics2D g, char style, int px, int py, double time) {
+        if (style == FrameSnapshot.ATTACK_WAVE) {
+            g.setColor(Palette.withAlpha(Palette.WATER_DARK, 200));
+            g.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+            int crest = (int) (time * TILE_SIZE * 2) % TILE_SIZE;
+            g.setColor(Palette.withAlpha(Palette.WHITE, 220));
+            g.fillRect(px, py + crest, TILE_SIZE, SCALE);
+            g.fillRect(px, py + (crest + TILE_SIZE / 2) % TILE_SIZE, TILE_SIZE, SCALE);
+        } else if (style == FrameSnapshot.ATTACK_SPLASH) {
+            g.setColor(Palette.withAlpha(Palette.EXPLOSION_EDGE, 190));
+            g.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+            double ring = (time * 2.0) % 1.0;
+            int inset = (int) ((1.0 - ring) * TILE_SIZE / 2);
             Stroke old = g.getStroke();
             g.setStroke(THICK_STROKE);
-            g.drawOval(px + 2, py + PADDING, TILE_SIZE - 4, TILE_SIZE - PADDING - 2);
+            g.setColor(Palette.withAlpha(Palette.WHITE, (int) (230 * (1.0 - ring))));
+            g.drawOval(px + inset, py + inset, TILE_SIZE - inset * 2, TILE_SIZE - inset * 2);
             g.setStroke(old);
+        } else if (style == FrameSnapshot.ATTACK_TRAIL) {
+            g.setColor(Palette.withAlpha(Palette.BUBBLE, 120));
+            g.fillOval(px + TILE_SIZE / 2 - SCALE, py + TILE_SIZE / 2 - SCALE, SCALE * 2, SCALE * 2);
         }
     }
 
     /**
-     * Deeper (penyelam): badan sesuai warna player dan helm dengan kaca.
-     * Saat invulnerable digambar setengah transparan.
+     * Gelembung Bubble Attack yang sedang terbang, sedikit bergoyang.
      */
-    public void drawPlayer(Graphics2D g, FrameSnapshot.PlayerInfo player, int px, int py) {
-        Composite old = g.getComposite();
-        if (player.isInvulnerable()) {
-            g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, HALF_ALPHA));
+    public void drawBubble(Graphics2D g, int px, int py, double time) {
+        int wobble = (int) Math.round(Math.sin(time * BOMB_FAST_PULSE_SPEED) * SCALE);
+        int size = TILE_SIZE - SCALE * 4 + wobble;
+        int offset = (TILE_SIZE - size) / 2;
+        g.setColor(Palette.BUBBLE);
+        g.fillOval(px + offset, py + offset, size, size);
+        Stroke old = g.getStroke();
+        g.setStroke(THICK_STROKE);
+        g.setColor(Palette.WATER_DARK);
+        g.drawOval(px + offset, py + offset, size, size);
+        g.setStroke(old);
+        g.setColor(Palette.WHITE);
+        g.fillRect(px + offset + SCALE * 2, py + offset + SCALE * 2, SCALE * 2, SCALE * 2);
+    }
+
+    // ===== Makhluk =====
+
+    /**
+     * Ubur-ubur: 2 frame tentakel bergantian dan naik turun pelan. Chase Enemy berwarna merah muda.
+     * Mata merah dan alis marah muncul saat Chase Enemy sedang mengejar (state CHASE).
+     */
+    public void drawEnemy(Graphics2D g, char symbol, int px, int py, double time, int seed) {
+        boolean chaseType = symbol == FrameSnapshot.CHASE_ENEMY || symbol == FrameSnapshot.CHASING_ENEMY;
+        int frame = animationFrame(time + seed * FRAME_SECONDS, FRAME_SECONDS);
+        int bob = frame == 0 ? 0 : -SCALE;
+        drawShadow(g, px, py);
+        library.getJelly(chaseType, frame).draw(g, px, py + bob, SCALE, false);
+        if (symbol == FrameSnapshot.CHASING_ENEMY) {
+            drawPixel(g, px, py + bob, 5, 5, Palette.OUTLINE);
+            drawPixel(g, px, py + bob, 10, 5, Palette.OUTLINE);
+            drawPixel(g, px, py + bob, 6, 6, Palette.ANGRY_EYE);
+            drawPixel(g, px, py + bob, 9, 6, Palette.ANGRY_EYE);
+        } else {
+            drawPixel(g, px, py + bob, 6, 6, Palette.OUTLINE);
+            drawPixel(g, px, py + bob, 9, 6, Palette.OUTLINE);
         }
-        g.setColor(suitColor(player.getIndex()));
-        g.fillRoundRect(px + PADDING + 2, py + TILE_SIZE / 2, TILE_SIZE - PADDING * 2 - 4, TILE_SIZE / 2 - 4,
-                PADDING, PADDING);
-        int helmet = TILE_SIZE / 2 + 2;
-        int helmetX = px + (TILE_SIZE - helmet) / 2;
-        g.setColor(Palette.HELMET);
-        g.fillOval(helmetX, py + 3, helmet, helmet);
-        g.setColor(Palette.VISOR);
-        g.fillOval(helmetX + PADDING, py + 3 + PADDING, helmet - PADDING * 2, helmet - PADDING * 2);
-        g.setComposite(old);
     }
 
     /**
-     * Warna baju player: kuning untuk P1, ungu untuk P2.
+     * Leviathan: 2 frame (sirip dan ekor bergerak), menghadap kiri atau kanan, warna lebih gelap di fase 2.
+     * Saat vulnerable dikelilingi aura putih berdenyut dengan kilauan yang berputar. Saat kena damage digambar
+     * sebagai siluet putih sebentar.
+     */
+    public void drawBoss(Graphics2D g, FrameSnapshot.BossInfo boss, int px, int py, AnimationState anim) {
+        double time = anim.getTime();
+        if (boss.isVulnerable()) {
+            drawVulnerableAura(g, px, py, time);
+        }
+        drawShadow(g, px, py);
+        int frame = animationFrame(time, FRAME_SECONDS);
+        PixelSprite sprite = library.getLeviathan(boss.getPhase(), frame, anim.isBossFlashing());
+        sprite.draw(g, px, py, SCALE, anim.isBossFacingLeft());
+    }
+
+    private void drawVulnerableAura(Graphics2D g, int px, int py, double time) {
+        double pulse = 0.5 + 0.5 * Math.sin(time * WARNING_PULSE_SPEED);
+        g.setColor(Palette.withAlpha(Palette.WHITE, 60 + (int) (90 * pulse)));
+        g.fillOval(px - SCALE * 2, py - SCALE * 2, TILE_SIZE + SCALE * 4, TILE_SIZE + SCALE * 4);
+        // 4 kilauan kecil berputar mengelilingi boss.
+        double radius = TILE_SIZE / 2.0 + SCALE;
+        g.setColor(Palette.WHITE);
+        for (int i = 0; i < 4; i++) {
+            double angle = time * FLOAT_SPEED + i * Math.PI / 2.0;
+            int sparkX = (int) (px + TILE_SIZE / 2.0 + Math.cos(angle) * radius) - SCALE / 2;
+            int sparkY = (int) (py + TILE_SIZE / 2.0 + Math.sin(angle) * radius) - SCALE / 2;
+            g.fillRect(sparkX, sparkY, SCALE * 2, SCALE * 2);
+        }
+    }
+
+    /**
+     * Deeper (penyelam). Saat berjalan, 2 frame kaki bergantian. Saat diam, badan naik turun pelan (bernapas).
+     * Saat invulnerable, player berkedip (digambar setengah dari waktu).
+     */
+    public void drawPlayer(Graphics2D g, FrameSnapshot.PlayerInfo player, int px, int py, AnimationState anim) {
+        double time = anim.getTime();
+        if (player.isInvulnerable() && animationFrame(time, 1.0 / BLINK_PER_SECOND) == 1) {
+            return;
+        }
+        int index = player.getIndex();
+        int frame = 0;
+        int bob = 0;
+        if (anim.isWalking(index)) {
+            frame = animationFrame(time, WALK_FRAME_SECONDS);
+        } else if (animationFrame(time, FRAME_SECONDS * 2) == 1) {
+            bob = -SCALE;
+        }
+        drawShadow(g, px, py);
+        library.getDiver(index, frame).draw(g, px, py + bob, SCALE, anim.isFacingLeft(index));
+    }
+
+    /**
+     * Warna baju player: kuning untuk P1, ungu untuk P2. Dipakai juga untuk label HUD.
      */
     public Color suitColor(int playerIndex) {
         return playerIndex == 0 ? Palette.P1_SUIT : Palette.P2_SUIT;
     }
 
-    private void drawCenteredText(Graphics2D g, String text, Font font, int px, int py) {
-        g.setFont(font);
-        FontMetrics metrics = g.getFontMetrics();
-        int textX = px + (TILE_SIZE - metrics.stringWidth(text)) / 2;
-        int textY = py + (TILE_SIZE - metrics.getHeight()) / 2 + metrics.getAscent();
-        g.drawString(text, textX, textY);
+    // ===== Ikon HUD dan legenda =====
+
+    /**
+     * Deeper diam menghadap kanan, untuk legenda How to Play.
+     */
+    public void drawPlayerIcon(Graphics2D g, int playerIndex, int px, int py) {
+        drawShadow(g, px, py);
+        library.getDiver(playerIndex, 0).draw(g, px, py, SCALE, false);
+    }
+
+    /**
+     * Leviathan fase 1 dengan animasi sirip, untuk legenda How to Play.
+     */
+    public void drawBossIcon(Graphics2D g, int px, int py, double time) {
+        drawShadow(g, px, py);
+        library.getLeviathan(1, animationFrame(time, FRAME_SECONDS), false).draw(g, px, py, SCALE, false);
+    }
+
+    /**
+     * Ikon hati kecil (16 x 16 piksel layar) untuk nyawa di HUD.
+     */
+    public void drawHeartIcon(Graphics2D g, int x, int y) {
+        library.getHeartIcon().draw(g, x, y, ICON_SCALE, false);
+    }
+
+    /**
+     * Ikon bomb kecil (16 x 16 piksel layar). Kalau dim true, ikon diredupkan (bomb sedang terpakai).
+     */
+    public void drawBombIcon(Graphics2D g, char symbol, int x, int y, boolean dim) {
+        PixelSprite sprite = library.getBomb(symbol);
+        if (dim) {
+            drawWithAlpha(g, sprite, x, y, DIM_ALPHA, 1);
+        } else {
+            sprite.draw(g, x, y, 1, false);
+        }
+    }
+
+    // ===== Helper =====
+
+    /**
+     * Nomor frame (0 atau 1) yang berganti setiap frameSeconds detik.
+     */
+    private int animationFrame(double time, double frameSeconds) {
+        return ((int) (time / frameSeconds)) % 2;
+    }
+
+    /**
+     * Mengisi satu piksel sprite (kotak SCALE x SCALE) di kolom col dan baris row dari pojok (px, py).
+     */
+    private void drawPixel(Graphics2D g, int px, int py, int col, int row, Color color) {
+        g.setColor(color);
+        g.fillRect(px + col * SCALE, py + row * SCALE, SCALE, SCALE);
+    }
+
+    private void drawWithAlpha(Graphics2D g, PixelSprite sprite, int px, int py, float alpha) {
+        drawWithAlpha(g, sprite, px, py, alpha, SCALE);
+    }
+
+    private void drawWithAlpha(Graphics2D g, PixelSprite sprite, int px, int py, float alpha, int scale) {
+        Composite old = g.getComposite();
+        g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
+        sprite.draw(g, px, py, scale, false);
+        g.setComposite(old);
     }
 }
