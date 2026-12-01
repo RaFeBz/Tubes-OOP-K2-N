@@ -1,6 +1,7 @@
 package nangorblast.core;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 
 import nangorblast.entity.GameEntity;
@@ -27,7 +28,10 @@ public class EntityManager<T extends GameEntity> {
      * Dipakai oleh: Game (initialize, placeBomb, saat explosion atau power-up muncul).
      */
     public void add(T item) {
-        // TODO
+        if (item == null) {
+            return;
+        }
+        items.add(item);
     }
 
     /**
@@ -41,7 +45,7 @@ public class EntityManager<T extends GameEntity> {
      * Dipakai oleh: Game.
      */
     public void remove(T item) {
-        // TODO
+        items.remove(item);
     }
 
     /**
@@ -56,8 +60,13 @@ public class EntityManager<T extends GameEntity> {
      * Dipakai oleh: Game.getEnemies, getBombs, getExplosions, getBlocks, getPowerUps.
      */
     public List<T> getActive() {
-        // TODO
-        return new ArrayList<>();
+        List<T> result = new ArrayList<>();
+        for (T item : items) {
+            if (item.isActive()) {
+                result.add(item);
+            }
+        }
+        return result;
     }
 
     /**
@@ -71,7 +80,13 @@ public class EntityManager<T extends GameEntity> {
      * Dipakai oleh: Game atau GameEngine di akhir siklus update.
      */
     public void removeInactive() {
-        // TODO
+        // Pakai Iterator supaya aman menghapus elemen sambil menelusuri list (materi 14).
+        Iterator<T> it = items.iterator();
+        while (it.hasNext()) {
+            if (!it.next().isActive()) {
+                it.remove();
+            }
+        }
     }
 
     /**
@@ -85,6 +100,6 @@ public class EntityManager<T extends GameEntity> {
      * Dipakai oleh: Game.initialize, Game.restart.
      */
     public void clear() {
-        // TODO
+        items.clear();
     }
 }
