@@ -25,7 +25,8 @@ public class Main {
 
     public static void main(String[] args) {
         AudioManager audio = new AudioManager();
-        audio.open();
+        // Audio dimuat di thread lain supaya jendela dan menu langsung muncul. Musik menu mulai begitu audio siap.
+        audio.openInBackground();
         try {
             if (args.length > 0 && args[0].equals(GUI_ARGUMENT)) {
                 runGui(audio);
