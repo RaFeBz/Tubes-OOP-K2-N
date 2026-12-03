@@ -6,7 +6,11 @@ import java.awt.Composite;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
+import java.util.LinkedList;
+import java.util.Queue;
 import java.util.Random;
+
+import nangorblast.bonus.Achievement;
 
 /**
  * Efek seluruh layar (BONUS_DESIGN.md bagian 2.5): layar goyang, kilatan warna, teks besar, dan fade antar layar.
@@ -29,8 +33,17 @@ public class ScreenEffects {
     public static final double BIG_TEXT_FADE_PART = 0.4;
     public static final Font BIG_TEXT_FONT = new Font(Font.SANS_SERIF, Font.BOLD, 40);
     public static final double FADE_SECONDS = 0.3;
+    public static final double TOAST_SECONDS = 2.5;
+    public static final double TOAST_FADE_PART = 0.2;
+    public static final int TOAST_WIDTH = 270;
+    public static final int TOAST_HEIGHT = 54;
+    public static final int TOAST_MARGIN = 16;
+    public static final int TOAST_ARC = 12;
+    public static final Font TOAST_LABEL_FONT = new Font(Font.MONOSPACED, Font.BOLD, 10);
+    public static final Font TOAST_TITLE_FONT = new Font(Font.SANS_SERIF, Font.BOLD, 15);
 
     private final Random random;
+    private final Queue<Achievement> toastQueue;
     private int shakePixels;
     private double shakeDuration;
     private double shakeLeft;
@@ -40,9 +53,12 @@ public class ScreenEffects {
     private Color bigTextColor;
     private double bigTextLeft;
     private double fadeLeft;
+    private Achievement activeToast;
+    private double toastLeft;
 
     public ScreenEffects() {
         this.random = new Random();
+        this.toastQueue = new LinkedList<>();
         this.shakePixels = 0;
         this.shakeDuration = 0.0;
         this.shakeLeft = 0.0;
@@ -52,6 +68,8 @@ public class ScreenEffects {
         this.bigTextColor = Palette.HUD_ACCENT;
         this.bigTextLeft = 0.0;
         this.fadeLeft = 0.0;
+        this.activeToast = null;
+        this.toastLeft = 0.0;
     }
 
     /**
@@ -62,6 +80,13 @@ public class ScreenEffects {
         flashLeft = Math.max(0.0, flashLeft - dt);
         bigTextLeft = Math.max(0.0, bigTextLeft - dt);
         fadeLeft = Math.max(0.0, fadeLeft - dt);
+        if (activeToast != null) {
+            toastLeft = Math.max(0.0, toastLeft - dt);
+            if (toastLeft <= 0.0) {
+                activeToast = toastQueue.poll();
+                toastLeft = (activeToast != null) ? TOAST_SECONDS : 0.0;
+            }
+        }
     }
 
     /**
@@ -124,7 +149,22 @@ public class ScreenEffects {
     }
 
     /**
-     * Menggambar kilatan, teks besar, dan fade di atas layar (setelah semua gambar lain).
+     * Menambahkan achievement ke antrean toast agar tampil bergantian di pojok kanan bawah.
+     */
+    public void enqueueToast(Achievement achievement) {
+        if (achievement == null) {
+            return;
+        }
+        if (activeToast == null) {
+            activeToast = achievement;
+            toastLeft = TOAST_SECONDS;
+        } else {
+            toastQueue.add(achievement);
+        }
+    }
+
+    /**
+     * Menggambar kilatan, teks besar, toast achievement, dan fade di atas layar.
      */
     public void drawOverlay(Graphics2D g, int width, int height) {
         if (flashLeft > 0.0) {
@@ -135,10 +175,38 @@ public class ScreenEffects {
         if (bigTextLeft > 0.0 && bigText != null) {
             drawBigText(g, width, height);
         }
+        if (activeToast != null && toastLeft > 0.0) {
+            drawToast(g, width, height);
+        }
         if (fadeLeft > 0.0) {
             int alpha = (int) (255 * (fadeLeft / FADE_SECONDS));
             g.setColor(Palette.withAlpha(Color.BLACK, alpha));
             g.fillRect(0, 0, width, height);
+        }
+    }
+
+    private void drawToast(Graphics2D g, int width, int height) {
+        float alpha = 1.0f;
+        double fadeWindow = TOAST_SECONDS * TOAST_FADE_PART;
+        if (toastLeft < fadeWindow) {
+            alpha = (float) Math.max(0.0, toastLeft / fadeWindow);
+        }
+        int x = width - TOAST_WIDTH - TOAST_MARGIN;
+        int y = height - TOAST_HEIGHT - TOAST_MARGIN;
+        Graphics2D copy = (Graphics2D) g.create();
+        try {
+            copy.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
+            copy.setColor(Palette.withAlpha(Palette.HUD_BACKGROUND, 235));
+            copy.fillRoundRect(x, y, TOAST_WIDTH, TOAST_HEIGHT, TOAST_ARC, TOAST_ARC);
+            copy.setColor(Palette.HUD_ACCENT);
+            copy.drawRoundRect(x, y, TOAST_WIDTH, TOAST_HEIGHT, TOAST_ARC, TOAST_ARC);
+            copy.setFont(TOAST_LABEL_FONT);
+            copy.drawString("ACHIEVEMENT UNLOCKED", x + 12, y + 18);
+            copy.setColor(Palette.HUD_TEXT);
+            copy.setFont(TOAST_TITLE_FONT);
+            copy.drawString(activeToast.getTitle(), x + 12, y + 40);
+        } finally {
+            copy.dispose();
         }
     }
 

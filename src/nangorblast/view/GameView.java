@@ -1,5 +1,11 @@
 package nangorblast.view;
 
+import java.util.List;
+import java.util.Set;
+
+import nangorblast.bonus.Achievement;
+import nangorblast.bonus.HighScoreEntry;
+import nangorblast.bonus.Rank;
 import nangorblast.core.Game;
 
 /**
@@ -31,4 +37,15 @@ public interface GameView {
      * Menampilkan hasil WIN atau LOSE beserta score akhir.
      */
     void showGameOver(Game game);
+
+    void setLeaderboard(List<HighScoreEntry> entries);
+
+    void setUnlockedAchievements(Set<Achievement> unlocked);
+
+    void showAchievementToast(Achievement achievement);
+
+    void showNameInput(int score, int remainingSeconds, char[] letters, int cursorIndex);
+
+    void setResultSummary(Rank rank, List<Achievement> roundAchievements,
+            int enemyPoints, int bossPoints, int lifeBonus, int timerBonus);
 }
