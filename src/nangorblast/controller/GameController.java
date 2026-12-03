@@ -6,15 +6,9 @@ import nangorblast.bonus.AchievementTracker;
 import nangorblast.bonus.HighScoreEntry;
 import nangorblast.bonus.Leaderboard;
 import nangorblast.bonus.Rank;
-import nangorblast.bonus.Achievement;
-import nangorblast.bonus.AchievementTracker;
-import nangorblast.bonus.HighScoreEntry;
-import nangorblast.bonus.Leaderboard;
-import nangorblast.bonus.Rank;
 import nangorblast.core.Game;
 import nangorblast.core.GameLogger;
 import nangorblast.core.GameState;
-import nangorblast.exception.HighScoreException;
 import nangorblast.exception.HighScoreException;
 import nangorblast.exception.InvalidMapException;
 import nangorblast.input.InputCommand;
@@ -42,8 +36,6 @@ public class GameController {
     public static final String PRESS_ANY_KEY = "Tekan tombol apa saja untuk kembali ke menu.";
     private static final char FIRST_LETTER = 'A';
     private static final int ALPHABET_SIZE = 26;
-    private static final char FIRST_LETTER = 'A';
-    private static final int ALPHABET_SIZE = 26;
 
     private final GameView view;
     private final InputHandler input;
@@ -66,13 +58,6 @@ public class GameController {
         this.view = view;
         this.input = input;
         this.audio = audio;
-        this.achievements = new AchievementTracker();
-        this.leaderboard = new Leaderboard();
-        try {
-            this.leaderboard.load();
-        } catch (HighScoreException e) {
-            GameLogger.getInstance().error("Leaderboard gagal dimuat", e);
-        }
         this.achievements = new AchievementTracker();
         this.leaderboard = new Leaderboard();
         try {
@@ -110,7 +95,6 @@ public class GameController {
             boolean exitChosen = false;
             while (!exitChosen) {
                 audio.playMenuMusic();
-                view.setLeaderboard(leaderboard.getEntries());
                 view.setLeaderboard(leaderboard.getEntries());
                 view.showMenu();
                 exitChosen = handleMenuChoice();
@@ -165,7 +149,6 @@ public class GameController {
      */
     private void showHowToPlay() throws InterruptedException {
         view.setUnlockedAchievements(achievements.getAllUnlockedAchievements());
-        view.setUnlockedAchievements(achievements.getAllUnlockedAchievements());
         view.showHowToPlay();
         waitForAction();
     }
@@ -208,11 +191,7 @@ public class GameController {
         game.setGameState(GameState.PLAYING);
         // AudioManager dan AchievementTracker mendengar event Game baru ini. Restart memakai Game dan eventBus
         // yang sama, jadi keduanya tetap terdaftar setelah restart.
-        // AudioManager dan AchievementTracker mendengar event Game baru ini. Restart memakai Game dan eventBus
-        // yang sama, jadi keduanya tetap terdaftar setelah restart.
         game.getEventBus().subscribe(audio);
-        achievements.resetRound(game);
-        game.getEventBus().subscribe(achievements);
         achievements.resetRound(game);
         game.getEventBus().subscribe(achievements);
         return game;
@@ -241,7 +220,6 @@ public class GameController {
                     audio.toggleMute();
                 }
                 audio.applyChanges();
-                drainAchievementToasts();
                 drainAchievementToasts();
                 if (state == GameState.PAUSED && handlePauseChoice()) {
                     return false;
@@ -277,10 +255,6 @@ public class GameController {
             achievements.checkPauseAchievement(engine.getGame());
         }
         drainAchievementToasts();
-        synchronized (engine.getLock()) {
-            achievements.checkPauseAchievement(engine.getGame());
-        }
-        drainAchievementToasts();
         audio.pause();
         while (true) {
             PlayerAction choice = waitForAction();
@@ -291,7 +265,6 @@ public class GameController {
                     return false;
                 case MENU_2:
                     engine.restart();
-                    achievements.resetRound(engine.getGame());
                     achievements.resetRound(engine.getGame());
                     audio.startSession();
                     return false;
@@ -338,23 +311,6 @@ public class GameController {
                 achievements.getLifeBonus(),
                 achievements.getTimerBonus());
         view.showGameOver(game);
-        drainAchievementToasts();
-        Game game = engine.getGame();
-        if (game.getGameState() == GameState.WIN) {
-            int remainingSeconds = (int) Math.floor(Math.max(0.0, game.getTimer()));
-            if (leaderboard.qualifies(game.getScore(), remainingSeconds)) {
-                handleHighScoreInput(game.getScore(), remainingSeconds);
-            }
-        }
-        Rank rank = Rank.fromResult(game.getGameState(), game.getScore());
-        view.setResultSummary(
-                rank,
-                achievements.getRoundAchievements(),
-                achievements.getEnemyPoints(),
-                achievements.getBossPoints(),
-                achievements.getLifeBonus(),
-                achievements.getTimerBonus());
-        view.showGameOver(game);
         while (true) {
             PlayerAction choice = waitForAction();
             switch (choice) {
@@ -367,69 +323,6 @@ public class GameController {
                     break;
             }
         }
-    }
-
-    /**
-     * Mengosongkan antrean toast achievement dan mengirimkannya ke view (dipanggil di luar lock engine).
-     */
-    private void drainAchievementToasts() {
-        Achievement unlocked = achievements.pollToast();
-        while (unlocked != null) {
-            view.showAchievementToast(unlocked);
-            unlocked = achievements.pollToast();
-        }
-    }
-
-    /**
-     * Alur isi nama 3 huruf gaya arcade setelah WIN yang masuk Top 5 leaderboard.
-     */
-    private void handleHighScoreInput(int score, int remainingSeconds) throws InterruptedException {
-        char[] letters = new char[HighScoreEntry.NAME_LENGTH];
-        for (int i = 0; i < letters.length; i++) {
-            letters[i] = FIRST_LETTER;
-        }
-        int cursor = 0;
-        view.showNameInput(score, remainingSeconds, letters, cursor);
-
-        boolean confirmed = false;
-        while (!confirmed) {
-            PlayerAction action = waitForAction();
-            switch (action) {
-                case MOVE_UP:
-                    letters[cursor] = shiftLetter(letters[cursor], 1);
-                    view.showNameInput(score, remainingSeconds, letters, cursor);
-                    break;
-                case MOVE_DOWN:
-                    letters[cursor] = shiftLetter(letters[cursor], -1);
-                    view.showNameInput(score, remainingSeconds, letters, cursor);
-                    break;
-                case MOVE_LEFT:
-                    cursor = (cursor + HighScoreEntry.NAME_LENGTH - 1) % HighScoreEntry.NAME_LENGTH;
-                    view.showNameInput(score, remainingSeconds, letters, cursor);
-                    break;
-                case MOVE_RIGHT:
-                    cursor = (cursor + 1) % HighScoreEntry.NAME_LENGTH;
-                    view.showNameInput(score, remainingSeconds, letters, cursor);
-                    break;
-                case PLACE_BOMB:
-                    confirmed = true;
-                    break;
-                default:
-                    break;
-            }
-        }
-
-        try {
-            leaderboard.addEntry(new HighScoreEntry(new String(letters), score, remainingSeconds));
-            view.setLeaderboard(leaderboard.getEntries());
-        } catch (HighScoreException e) {
-            GameLogger.getInstance().error("Leaderboard gagal disimpan", e);
-        }
-    }
-
-    private char shiftLetter(char current, int delta) {
-        int offset = (current - FIRST_LETTER + delta + ALPHABET_SIZE) % ALPHABET_SIZE;
-        return (char) (FIRST_LETTER + offset);
     }
 
     /**
