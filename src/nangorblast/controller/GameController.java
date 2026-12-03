@@ -12,6 +12,7 @@ import nangorblast.map.GameMap;
 import nangorblast.map.MapLoader;
 import nangorblast.map.MapValidator;
 import nangorblast.view.GameView;
+import nangorblast.view.MapMakerView;
 
 /**
  * Controller di MVC: mengatur alur menu utama, How to Play, mulai game, menu pause, dan layar hasil (F09).
@@ -32,6 +33,8 @@ public class GameController {
     private final InputHandler input;
     // Musik dan efek bunyi (B06). Semua pemanggilan dari class ini terjadi di thread utama.
     private final AudioManager audio;
+    // Tampilan Map Maker (B03). null berarti Map Maker belum tersedia, lihat setMapMakerView.
+    private MapMakerView mapMakerView;
     // Engine sesi yang sedang berjalan, atau null kalau sedang di menu.
     private GameEngine engine;
 
@@ -46,13 +49,24 @@ public class GameController {
         this.input = input;
         this.audio = audio;
         this.engine = null;
+        this.mapMakerView = null;
+    }
+
+    /**
+     * Mendaftarkan tampilan Map Maker (B03), misalnya CliView yang juga mengimplementasikan MapMakerView.
+     * Selama belum didaftarkan (atau null), menu 3 menampilkan "Fitur belum tersedia".
+     */
+    public void setMapMakerView(MapMakerView mapMakerView) {
+        this.mapMakerView = mapMakerView;
     }
 
     /**
      * Menampilkan menu utama dan menjalankan pilihan pemain sampai pemain memilih Exit.
      * Aturan (F09):
      * - 1 Start Game, 2 Start Co-op (B04), 3 Map Maker (B03), 4 How to Play, 0 Exit.
-     * - Co-op dan Map Maker belum ada: pesan "Fitur belum tersedia" tampil di bawah menu, lalu menunggu pilihan lagi.
+     * - Co-op belum ada: pesan "Fitur belum tersedia" tampil di bawah menu, lalu menunggu pilihan lagi.
+     * - Map Maker (B03) membuka editor lewat MapMakerController. Kalau tampilan Map Maker belum didaftarkan,
+     *   pesannya sama seperti Co-op. Setelah editor ditutup, menu utama tampil lagi.
      * - Tombol lain memunculkan pesan error lalu menunggu input ulang.
      * - Setelah How to Play atau satu sesi permainan selesai, menu utama tampil lagi.
      * Kondisi gagal:
@@ -83,9 +97,15 @@ public class GameController {
                     startGame(DEFAULT_MAP_PATH);
                     return false;
                 case MENU_2:
-                case MENU_3:
                     view.showError(FEATURE_NOT_AVAILABLE);
                     break;
+                case MENU_3:
+                    if (mapMakerView == null) {
+                        view.showError(FEATURE_NOT_AVAILABLE);
+                        break;
+                    }
+                    runMapMaker();
+                    return false;
                 case MENU_4:
                     showHowToPlay();
                     return false;
@@ -96,6 +116,13 @@ public class GameController {
                     break;
             }
         }
+    }
+
+    /**
+     * Membuka editor Map Maker (B03) sampai pemain keluar dari editor.
+     */
+    private void runMapMaker() throws InterruptedException {
+        new MapMakerController(mapMakerView).run();
     }
 
     /**
