@@ -80,9 +80,12 @@ public class GameController {
             PlayerAction choice = waitForAction();
             switch (choice) {
                 case MENU_1:
-                    startGame(DEFAULT_MAP_PATH);
+                    startGame(DEFAULT_MAP_PATH, Game.SINGLE_PLAYER_COUNT);
                     return false;
                 case MENU_2:
+                    // Co-op lokal 2 player di satu keyboard (B04): P1 WASD, P2 IJKL.
+                    startGame(DEFAULT_MAP_PATH, Game.CO_OP_PLAYER_COUNT);
+                    return false;
                 case MENU_3:
                     view.showError(FEATURE_NOT_AVAILABLE);
                     break;
@@ -114,16 +117,18 @@ public class GameController {
      * Kondisi gagal:
      * - MapLoader atau MapValidator melempar InvalidMapException: pesannya ditampilkan lewat view.showError,
      *   pemain menekan tombol apa saja, lalu kembali ke menu. Game tidak dimulai.
+     * - playerCount 1 untuk mode normal, 2 untuk co-op (B04). "Main lagi" memakai jumlah player yang sama.
      * Contoh:
-     * - startGame("config/blue_resort.txt"): game Blue Resort dimulai.
-     * - startGame("config/tidak_ada.txt"): pesan error, lalu kembali ke menu.
+     * - startGame("config/blue_resort.txt", 1): game Blue Resort dimulai dengan 1 player.
+     * - startGame("config/blue_resort.txt", 2): co-op, P2 muncul di tile kosong terdekat dari P.
+     * - startGame("config/tidak_ada.txt", 1): pesan error, lalu kembali ke menu.
      */
-    public void startGame(String mapPath) throws InterruptedException {
+    public void startGame(String mapPath, int playerCount) throws InterruptedException {
         boolean playAgain = true;
         while (playAgain) {
             Game game;
             try {
-                game = createGame(mapPath);
+                game = createGame(mapPath, playerCount);
             } catch (InvalidMapException e) {
                 GameLogger.getInstance().error("Map gagal dimuat: " + mapPath, e);
                 view.showError(MAP_ERROR_PREFIX + e.getMessage() + "\n" + PRESS_ANY_KEY);
@@ -134,10 +139,10 @@ public class GameController {
         }
     }
 
-    private Game createGame(String mapPath) throws InvalidMapException {
+    private Game createGame(String mapPath, int playerCount) throws InvalidMapException {
         GameMap map = MapLoader.load(mapPath);
         new MapValidator().validate(map);
-        Game game = new Game(map, Game.SINGLE_PLAYER_COUNT);
+        Game game = new Game(map, playerCount);
         game.initialize();
         game.setGameState(GameState.PLAYING);
         // AudioManager mendengar event Game baru ini (B06). Restart memakai Game dan eventBus yang sama,
