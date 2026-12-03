@@ -5,10 +5,17 @@ import java.awt.Insets;
 import java.awt.Rectangle;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
 
+import nangorblast.bonus.Achievement;
+import nangorblast.bonus.HighScoreEntry;
+import nangorblast.bonus.Rank;
 import nangorblast.core.Game;
 import nangorblast.input.SwingInputHandler;
 import nangorblast.view.gui.FrameSnapshot;
@@ -161,6 +168,41 @@ public class SwingView implements GameView {
         }
         FrameSnapshot snapshot = new FrameSnapshot(game);
         SwingUtilities.invokeLater(() -> panel.showResult(snapshot));
+    }
+
+    @Override
+    public void setLeaderboard(List<HighScoreEntry> entries) {
+        List<HighScoreEntry> copy = (entries == null) ? new ArrayList<>() : new ArrayList<>(entries);
+        SwingUtilities.invokeLater(() -> panel.setLeaderboard(copy));
+    }
+
+    @Override
+    public void setUnlockedAchievements(Set<Achievement> unlocked) {
+        Set<Achievement> copy = (unlocked == null) ? new HashSet<>() : new HashSet<>(unlocked);
+        SwingUtilities.invokeLater(() -> panel.setUnlockedAchievements(copy));
+    }
+
+    @Override
+    public void showAchievementToast(Achievement achievement) {
+        if (achievement == null) {
+            return;
+        }
+        SwingUtilities.invokeLater(() -> panel.showAchievementToast(achievement));
+    }
+
+    @Override
+    public void showNameInput(int score, int remainingSeconds, char[] letters, int cursorIndex) {
+        char[] copy = (letters == null) ? new char[0] : letters.clone();
+        SwingUtilities.invokeLater(() -> panel.showNameInput(score, remainingSeconds, copy, cursorIndex));
+    }
+
+    @Override
+    public void setResultSummary(Rank rank, List<Achievement> roundAchievements,
+            int enemyPoints, int bossPoints, int lifeBonus, int timerBonus) {
+        List<Achievement> copy = (roundAchievements == null)
+                ? new ArrayList<>() : new ArrayList<>(roundAchievements);
+        SwingUtilities.invokeLater(() -> panel.setResultSummary(
+                rank, copy, enemyPoints, bossPoints, lifeBonus, timerBonus));
     }
 
     /**

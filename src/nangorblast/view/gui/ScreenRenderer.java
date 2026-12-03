@@ -6,8 +6,13 @@ import java.awt.FontMetrics;
 import java.awt.GradientPaint;
 import java.awt.Graphics2D;
 import java.awt.Polygon;
+import java.util.List;
+import java.util.Set;
 
 import nangorblast.bomb.BombType;
+import nangorblast.bonus.Achievement;
+import nangorblast.bonus.HighScoreEntry;
+import nangorblast.bonus.Rank;
 import nangorblast.core.Game;
 import nangorblast.core.GameState;
 import nangorblast.enemy.boss.Leviathan;
@@ -27,7 +32,10 @@ public class ScreenRenderer {
     public static final Font SMALL_FONT = new Font(Font.MONOSPACED, Font.BOLD, 11);
     public static final Font HUD_FONT = new Font(Font.MONOSPACED, Font.BOLD, 15);
     public static final Font SCORE_FONT = new Font(Font.MONOSPACED, Font.BOLD, 24);
+    public static final Font RANK_FONT = new Font(Font.SANS_SERIF, Font.BOLD, 38);
+    public static final Font LETTER_FONT = new Font(Font.MONOSPACED, Font.BOLD, 42);
     public static final int LINE_HEIGHT = 20;
+    public static final int COMPACT_LINE_HEIGHT = 18;
     public static final int MARGIN = 24;
     public static final int ICON = 16;
     public static final int TIMER_BAR_WIDTH = 150;
@@ -37,6 +45,18 @@ public class ScreenRenderer {
     public static final int BOSS_BAR_HEIGHT = 8;
     public static final int BOX_WIDTH = 360;
     public static final int BOX_ARC = 18;
+    public static final int MENU_BOX_WIDTH = 276;
+    public static final int LEADERBOARD_BOX_WIDTH = 312;
+    public static final int PANEL_GAP = 20;
+    public static final int MENU_PANEL_HEIGHT = 216;
+    public static final int NAME_BOX_WIDTH = 440;
+    public static final int NAME_BOX_HEIGHT = 276;
+    public static final int LETTER_SLOT_WIDTH = 64;
+    public static final int LETTER_SLOT_HEIGHT = 72;
+    public static final int LETTER_SLOT_GAP = 24;
+    public static final int RESULT_BOX_WIDTH = 484;
+    public static final int RESULT_BOX_HEIGHT = 408;
+    public static final int RANK_BADGE_SIZE = 68;
     public static final double TITLE_BOB_SPEED = 2.0;
     public static final int TITLE_BOB_PIXELS = 4;
     public static final double MENU_WAVE_SPEED = 1.5;
@@ -70,28 +90,61 @@ public class ScreenRenderer {
     // ===== Menu utama =====
 
     /**
-     * Layar judul: latar laut bergradasi, judul yang naik turun pelan, dua ubur-ubur, ombak di bawah,
-     * daftar menu di dalam kotak, dan footer. Pesan error tampil merah di bawah menu.
+     * Layar judul: latar laut bergradasi, judul, daftar menu di kiri, dan Top 5 Leaderboard di kanan.
      */
-    public void drawMenu(Graphics2D g, int width, int height, String error, double time) {
+    public void drawMenu(Graphics2D g, int width, int height, String error, double time,
+            List<HighScoreEntry> leaderboard) {
         drawSeaBackground(g, width, height);
         drawWaves(g, width, height, time);
         int bob = (int) Math.round(Math.sin(time * TITLE_BOB_SPEED) * TITLE_BOB_PIXELS);
-        drawShadowedCentered(g, "NANGOR BLAST", TITLE_FONT, Palette.HUD_ACCENT, width, 110 + bob);
-        drawShadowedCentered(g, "Blue Resort", SUBTITLE_FONT, Palette.WATER_WAVE, width, 145);
-        sprites.drawEnemy(g, FrameSnapshot.PATROL_ENEMY, MARGIN * 2, 60, time, 0);
-        sprites.drawEnemy(g, FrameSnapshot.CHASE_ENEMY, width - MARGIN * 2 - SpriteRenderer.TILE_SIZE, 60, time, 1);
-        // Tinggi kotak: semua baris menu, satu baris petunjuk, dan margin atas bawah.
-        int boxHeight = (MENU_LINES.length + 1) * LINE_HEIGHT + MARGIN * 2;
-        int boxY = 180;
-        drawBox(g, (width - BOX_WIDTH) / 2, boxY, BOX_WIDTH, boxHeight);
+        drawShadowedCentered(g, "NANGOR BLAST", TITLE_FONT, Palette.HUD_ACCENT, width, 102 + bob);
+        drawShadowedCentered(g, "Blue Resort", SUBTITLE_FONT, Palette.WATER_WAVE, width, 136);
+        sprites.drawEnemy(g, FrameSnapshot.PATROL_ENEMY, MARGIN * 2, 54, time, 0);
+        sprites.drawEnemy(g, FrameSnapshot.CHASE_ENEMY, width - MARGIN * 2 - SpriteRenderer.TILE_SIZE, 54, time, 1);
+
+        int totalWidth = MENU_BOX_WIDTH + PANEL_GAP + LEADERBOARD_BOX_WIDTH;
+        int leftX = (width - totalWidth) / 2;
+        int rightX = leftX + MENU_BOX_WIDTH + PANEL_GAP;
+        int boxY = 172;
+
+        drawBox(g, leftX, boxY, MENU_BOX_WIDTH, MENU_PANEL_HEIGHT);
+        g.setColor(Palette.HUD_ACCENT);
+        drawCenteredIn(g, "MENU", SUBTITLE_FONT, leftX, MENU_BOX_WIDTH, boxY + 34);
         g.setColor(Palette.HUD_TEXT);
-        int y = drawLinesCentered(g, MENU_LINES, TEXT_FONT, width, boxY + MARGIN + LINE_HEIGHT / 2);
+        int lineY = boxY + 66;
+        for (String line : MENU_LINES) {
+            drawText(g, line, TEXT_FONT, leftX + 40, lineY);
+            lineY += LINE_HEIGHT + 2;
+        }
         g.setColor(Palette.WATER_WAVE);
-        drawCentered(g, "Pilih menu (0-4)", SMALL_FONT, width, y + LINE_HEIGHT / 2);
-        drawError(g, error, width, boxY + boxHeight + LINE_HEIGHT * 2);
+        drawCenteredIn(g, "Pilih menu (0-4)", SMALL_FONT, leftX, MENU_BOX_WIDTH, boxY + MENU_PANEL_HEIGHT - 16);
+
+        drawLeaderboardBox(g, rightX, boxY, LEADERBOARD_BOX_WIDTH, MENU_PANEL_HEIGHT, leaderboard);
+
+        drawError(g, error, width, boxY + MENU_PANEL_HEIGHT + 30);
         g.setColor(Palette.HUD_TEXT);
         drawCentered(g, "K2-N · IF2010 2026", SMALL_FONT, width, height - 12);
+    }
+
+    private void drawLeaderboardBox(Graphics2D g, int x, int y, int width, int height,
+            List<HighScoreEntry> leaderboard) {
+        drawBox(g, x, y, width, height);
+        g.setColor(Palette.HUD_ACCENT);
+        drawCenteredIn(g, "TOP 5 LEADERBOARD", SUBTITLE_FONT, x, width, y + 34);
+        if (leaderboard == null || leaderboard.isEmpty()) {
+            g.setColor(Palette.HUD_DIM);
+            drawCenteredIn(g, "Belum ada skor", TEXT_FONT, x, width, y + height / 2 + 12);
+            return;
+        }
+        int rowY = y + 68;
+        for (int i = 0; i < leaderboard.size(); i++) {
+            HighScoreEntry entry = leaderboard.get(i);
+            g.setColor(i == 0 ? Palette.HUD_ACCENT : Palette.HUD_TEXT);
+            String row = String.format("%d. %-3s  %5d  %3ds",
+                    i + 1, entry.getName(), entry.getScore(), entry.getRemainingSeconds());
+            drawText(g, row, TEXT_FONT, x + 28, rowY);
+            rowY += LINE_HEIGHT + 6;
+        }
     }
 
     private void drawSeaBackground(Graphics2D g, int width, int height) {
@@ -121,26 +174,27 @@ public class ScreenRenderer {
     // ===== How to Play =====
 
     /**
-     * Tujuan game, kontrol P1 dan P2 dalam dua kolom, tombol umum, dan legenda gambar beserta namanya.
+     * Tujuan game, kontrol P1 dan P2, legenda gambar, dan koleksi achievement di bagian bawah.
      */
-    public void drawHowToPlay(Graphics2D g, int width, int height, double time) {
+    public void drawHowToPlay(Graphics2D g, int width, int height, double time, Set<Achievement> unlocked) {
         drawSeaBackground(g, width, height);
-        drawShadowedCentered(g, "HOW TO PLAY", HEADING_FONT, Palette.HUD_ACCENT, width, 40);
+        drawShadowedCentered(g, "HOW TO PLAY", HEADING_FONT, Palette.HUD_ACCENT, width, 34);
         g.setColor(Palette.HUD_TEXT);
-        drawCentered(g, "Kalahkan 5 ubur-ubur dan Leviathan, lalu capai pelampung", TEXT_FONT, width, 72);
-        drawCentered(g, "sebelum timer 300 detik habis.", TEXT_FONT, width, 72 + LINE_HEIGHT);
-        int columnY = 125;
+        drawCentered(g, "Kalahkan 5 ubur-ubur dan Leviathan, lalu capai pelampung", TEXT_FONT, width, 58);
+        drawCentered(g, "sebelum timer 300 detik habis.", TEXT_FONT, width, 76);
+        int columnY = 104;
         drawControlColumn(g, "P1", Palette.P1_SUIT, MARGIN, columnY,
                 "W A S D  gerak", "B        pasang bomb", "R E T    Normal/Pumped/Remote", "Q        ledakkan Remote");
         drawControlColumn(g, "P2", Palette.P2_SUIT, width / 2 + MARGIN / 2, columnY,
                 "I J K L  gerak", "N        pasang bomb", "U O Y    Normal/Pumped/Remote", "P        ledakkan Remote");
         g.setColor(Palette.HUD_TEXT);
-        int y = columnY + LINE_HEIGHT * 5;
-        drawText(g, "Main: Esc/X pause   Pause: 1 lanjut 2 restart 3 menu", TEXT_FONT, MARGIN, y);
-        drawText(g, "WIN/LOSE: 1 main lagi 2 menu   M: mute/unmute", TEXT_FONT, MARGIN, y + LINE_HEIGHT);
-        drawLegend(g, y + LINE_HEIGHT * 2, time);
+        int y = columnY + COMPACT_LINE_HEIGHT * 5 + 4;
+        drawText(g, "Main: Esc/X pause   Pause: 1 lanjut 2 restart 3 menu", SMALL_FONT, MARGIN, y);
+        drawText(g, "WIN/LOSE: 1 main lagi 2 menu   M: mute/unmute", SMALL_FONT, MARGIN, y + 16);
+        drawLegend(g, y + 26, time);
+        drawAchievementCollection(g, MARGIN, 384, width - MARGIN * 2, 130, unlocked);
         g.setColor(Palette.HUD_ACCENT);
-        drawCentered(g, "Tekan tombol apa saja untuk kembali ke menu.", TEXT_FONT, width, height - 20);
+        drawCentered(g, "Tekan tombol apa saja untuk kembali ke menu.", TEXT_FONT, width, height - 14);
     }
 
     private void drawControlColumn(Graphics2D g, String title, Color color, int x, int y, String line1,
@@ -148,10 +202,31 @@ public class ScreenRenderer {
         g.setColor(color);
         drawText(g, title, SUBTITLE_FONT, x, y);
         g.setColor(Palette.HUD_TEXT);
-        drawText(g, line1, TEXT_FONT, x, y + LINE_HEIGHT);
-        drawText(g, line2, TEXT_FONT, x, y + LINE_HEIGHT * 2);
-        drawText(g, line3, TEXT_FONT, x, y + LINE_HEIGHT * 3);
-        drawText(g, line4, TEXT_FONT, x, y + LINE_HEIGHT * 4);
+        drawText(g, line1, SMALL_FONT, x, y + COMPACT_LINE_HEIGHT);
+        drawText(g, line2, SMALL_FONT, x, y + COMPACT_LINE_HEIGHT * 2);
+        drawText(g, line3, SMALL_FONT, x, y + COMPACT_LINE_HEIGHT * 3);
+        drawText(g, line4, SMALL_FONT, x, y + COMPACT_LINE_HEIGHT * 4);
+    }
+
+    private void drawAchievementCollection(Graphics2D g, int x, int y, int width, int height,
+            Set<Achievement> unlocked) {
+        drawBox(g, x, y, width, height);
+        Achievement[] all = Achievement.values();
+        int unlockedCount = (unlocked == null) ? 0 : unlocked.size();
+        g.setColor(Palette.HUD_ACCENT);
+        drawText(g, "ACHIEVEMENTS (" + unlockedCount + "/" + all.length + ")", TEXT_FONT, x + 16, y + 24);
+        int leftColumnCount = (all.length + 1) / 2;
+        int colWidth = (width - 32) / 2;
+        for (int i = 0; i < all.length; i++) {
+            int col = (i < leftColumnCount) ? 0 : 1;
+            int row = (col == 0) ? i : i - leftColumnCount;
+            int itemX = x + 16 + col * colWidth;
+            int itemY = y + 48 + row * 22;
+            boolean hasUnlocked = unlocked != null && unlocked.contains(all[i]);
+            g.setColor(hasUnlocked ? Palette.HUD_TEXT : Palette.HUD_DIM);
+            String label = hasUnlocked ? "* " + all[i].getTitle() : "- ???";
+            drawText(g, label, SMALL_FONT, itemX, itemY);
+        }
     }
 
     /**
@@ -159,7 +234,7 @@ public class ScreenRenderer {
      */
     private void drawLegend(Graphics2D g, int top, double time) {
         int tile = SpriteRenderer.TILE_SIZE;
-        int rowTwo = top + tile + LINE_HEIGHT * 2;
+        int rowTwo = top + tile + 22;
         sprites.drawPlayerIcon(g, 0, legendX(0), top);
         sprites.drawEnemy(g, FrameSnapshot.PATROL_ENEMY, legendX(1), top, time, 0);
         sprites.drawEnemy(g, FrameSnapshot.CHASE_ENEMY, legendX(2), top, time, 1);
@@ -168,7 +243,7 @@ public class ScreenRenderer {
         sprites.drawBomb(g, FrameSnapshot.PUMPED_BOMB, SpriteRenderer.FUSE_WARNING_SECONDS + 1, legendX(5), top, time);
         sprites.drawBomb(g, FrameSnapshot.REMOTE_BOMB, 0, legendX(6), top, time);
         String[] rowOneNames = {"Deeper", "Patrol", "Chase", "Leviathan", "Normal", "Pumped", "Remote"};
-        drawLegendNames(g, rowOneNames, top + tile + LINE_HEIGHT - 4);
+        drawLegendNames(g, rowOneNames, top + tile + 13);
         sprites.drawBlock(g, MapLoader.INDESTRUCTIBLE, legendX(0), rowTwo);
         sprites.drawBlock(g, MapLoader.DESTRUCTIBLE, legendX(1), rowTwo);
         sprites.drawWater(g, legendX(2), rowTwo, 0, time);
@@ -177,7 +252,7 @@ public class ScreenRenderer {
         sprites.drawExit(g, legendX(5), rowTwo, false, time);
         sprites.drawPowerUp(g, 'f', legendX(6), rowTwo, time, 0);
         String[] rowTwoNames = {"Karang", "Peti", "Air", "Gerbang", "Switch", "Exit", "Power-up"};
-        drawLegendNames(g, rowTwoNames, rowTwo + tile + LINE_HEIGHT - 4);
+        drawLegendNames(g, rowTwoNames, rowTwo + tile + 13);
     }
 
     private int legendX(int column) {
@@ -212,25 +287,155 @@ public class ScreenRenderer {
     }
 
     /**
-     * Layar hasil: judul MENANG atau KALAH, score akhir, lalu pilihan main lagi atau kembali ke menu.
+     * Layar isi nama 3 huruf gaya arcade setelah WIN yang masuk Top 5 leaderboard.
      */
-    public void drawResult(Graphics2D g, FrameSnapshot snapshot, int width, int height, String error) {
+    public void drawNameInput(Graphics2D g, int width, int height,
+            int score, int remainingSeconds, char[] letters, int cursorIndex) {
         g.setColor(Palette.OVERLAY);
         g.fillRect(0, 0, width, height);
-        int boxHeight = 260;
-        int boxY = (height - boxHeight) / 2;
-        drawBox(g, (width - BOX_WIDTH) / 2, boxY, BOX_WIDTH, boxHeight);
+        int boxX = (width - NAME_BOX_WIDTH) / 2;
+        int boxY = (height - NAME_BOX_HEIGHT) / 2;
+        drawBox(g, boxX, boxY, NAME_BOX_WIDTH, NAME_BOX_HEIGHT);
+        drawShadowedCentered(g, "NEW HIGH SCORE!", HEADING_FONT, Palette.HUD_ACCENT, width, boxY + 46);
+        g.setColor(Palette.HUD_TEXT);
+        String info = "Score " + score + "   |   Sisa Timer " + remainingSeconds + "s";
+        drawCentered(g, info, TEXT_FONT, width, boxY + 78);
+
+        int count = (letters == null) ? 0 : letters.length;
+        int totalSlotsWidth = count * LETTER_SLOT_WIDTH + Math.max(0, count - 1) * LETTER_SLOT_GAP;
+        int startX = (width - totalSlotsWidth) / 2;
+        int slotY = boxY + 114;
+        for (int i = 0; i < count; i++) {
+            int slotX = startX + i * (LETTER_SLOT_WIDTH + LETTER_SLOT_GAP);
+            boolean active = (i == cursorIndex);
+            drawLetterSlot(g, slotX, slotY, letters[i], active);
+        }
+
+        g.setColor(Palette.WATER_WAVE);
+        drawCentered(g, "W/S: Huruf   A/D: Geser   B: Simpan", TEXT_FONT, width, boxY + 244);
+    }
+
+    private void drawLetterSlot(Graphics2D g, int x, int y, char letter, boolean active) {
+        g.setColor(Palette.HUD_PANEL);
+        g.fillRoundRect(x, y, LETTER_SLOT_WIDTH, LETTER_SLOT_HEIGHT, 10, 10);
+        g.setColor(active ? Palette.HUD_ACCENT : Palette.HUD_DIM);
+        g.drawRoundRect(x, y, LETTER_SLOT_WIDTH, LETTER_SLOT_HEIGHT, 10, 10);
+
+        g.setFont(LETTER_FONT);
+        FontMetrics metrics = g.getFontMetrics();
+        String text = String.valueOf(letter);
+        int textX = x + (LETTER_SLOT_WIDTH - metrics.stringWidth(text)) / 2;
+        int textY = y + (LETTER_SLOT_HEIGHT + metrics.getAscent()) / 2 - 4;
+        g.setColor(active ? Palette.HUD_ACCENT : Palette.HUD_TEXT);
+        g.drawString(text, textX, textY);
+
+        if (active) {
+            int centerX = x + LETTER_SLOT_WIDTH / 2;
+            g.setColor(Palette.HUD_ACCENT);
+            drawArrow(g, centerX, y - 14, true);
+            drawArrow(g, centerX, y + LETTER_SLOT_HEIGHT + 14, false);
+        }
+    }
+
+    private void drawArrow(Graphics2D g, int centerX, int tipY, boolean pointUp) {
+        int baseY = pointUp ? tipY + 8 : tipY - 8;
+        Polygon arrow = new Polygon();
+        arrow.addPoint(centerX, tipY);
+        arrow.addPoint(centerX - 7, baseY);
+        arrow.addPoint(centerX + 7, baseY);
+        g.fillPolygon(arrow);
+    }
+
+    /**
+     * Layar hasil: judul MENANG/KALAH, badge ranking, rincian skor, achievement ronde ini, dan pilihan.
+     */
+    public void drawResult(Graphics2D g, FrameSnapshot snapshot, int width, int height, String error,
+            Rank rank, List<Achievement> roundAchievements,
+            int enemyPoints, int bossPoints, int lifeBonus, int timerBonus) {
+        g.setColor(Palette.OVERLAY);
+        g.fillRect(0, 0, width, height);
+        int boxX = (width - RESULT_BOX_WIDTH) / 2;
+        int boxY = 64;
+        drawBox(g, boxX, boxY, RESULT_BOX_WIDTH, RESULT_BOX_HEIGHT);
+
         boolean win = snapshot.getGameState() == GameState.WIN;
         Color titleColor = win ? Palette.HUD_ACCENT : Palette.ERROR_TEXT;
-        drawShadowedCentered(g, win ? "MENANG!" : "KALAH!", TITLE_FONT, titleColor, width, boxY + 70);
+        g.setColor(Palette.OUTLINE);
+        drawText(g, win ? "MENANG!" : "KALAH!", HEADING_FONT, boxX + 28, boxY + 46);
+        g.setColor(titleColor);
+        drawText(g, win ? "MENANG!" : "KALAH!", HEADING_FONT, boxX + 26, boxY + 44);
         g.setColor(Palette.HUD_TEXT);
         String subtitle = win ? "Deeper berhasil keluar dari Blue Resort." : "Coba lagi, Deeper!";
-        drawCentered(g, subtitle, TEXT_FONT, width, boxY + 105);
-        g.setColor(Palette.HUD_ACCENT);
-        drawCentered(g, "Score akhir " + snapshot.getScore(), SCORE_FONT, width, boxY + 150);
+        drawText(g, subtitle, SMALL_FONT, boxX + 26, boxY + 68);
+
+        Rank displayRank = (rank != null) ? rank : Rank.C;
+        drawRankBadge(g, boxX + RESULT_BOX_WIDTH - RANK_BADGE_SIZE - 26, boxY + 18, displayRank);
+
+        int breakdownY = boxY + 110;
+        drawScoreRow(g, boxX + 28, RESULT_BOX_WIDTH - 56, breakdownY, "Normal Enemy", "+" + enemyPoints, Palette.HUD_TEXT);
+        drawScoreRow(g, boxX + 28, RESULT_BOX_WIDTH - 56, breakdownY + 20, "Leviathan Boss", "+" + bossPoints, Palette.HUD_TEXT);
+        drawScoreRow(g, boxX + 28, RESULT_BOX_WIDTH - 56, breakdownY + 40, "Bonus Nyawa", "+" + lifeBonus, Palette.HUD_TEXT);
+        drawScoreRow(g, boxX + 28, RESULT_BOX_WIDTH - 56, breakdownY + 60, "Bonus Timer", "+" + timerBonus, Palette.HUD_TEXT);
+        g.setColor(Palette.HUD_DIM);
+        g.drawLine(boxX + 28, breakdownY + 72, boxX + RESULT_BOX_WIDTH - 28, breakdownY + 72);
+        drawScoreRow(g, boxX + 28, RESULT_BOX_WIDTH - 56, breakdownY + 94,
+                "TOTAL SCORE", String.valueOf(snapshot.getScore()), Palette.HUD_ACCENT);
+
+        drawRoundAchievements(g, boxX + 28, breakdownY + 124, RESULT_BOX_WIDTH - 56, roundAchievements);
+
         g.setColor(Palette.HUD_TEXT);
-        drawLinesCentered(g, RESULT_CHOICES, TEXT_FONT, width, boxY + 195);
-        drawError(g, error, width, boxY + boxHeight + LINE_HEIGHT * 2);
+        drawCenteredIn(g, RESULT_CHOICES[0] + "      " + RESULT_CHOICES[1],
+                TEXT_FONT, boxX, RESULT_BOX_WIDTH, boxY + RESULT_BOX_HEIGHT - 22);
+        drawError(g, error, width, boxY + RESULT_BOX_HEIGHT + 28);
+    }
+
+    private void drawRankBadge(Graphics2D g, int x, int y, Rank rank) {
+        Color color = rankColor(rank);
+        g.setColor(Palette.HUD_PANEL);
+        g.fillRoundRect(x, y, RANK_BADGE_SIZE, RANK_BADGE_SIZE, 12, 12);
+        g.setColor(color);
+        g.drawRoundRect(x, y, RANK_BADGE_SIZE, RANK_BADGE_SIZE, 12, 12);
+        drawCenteredIn(g, "RANK", SMALL_FONT, x, RANK_BADGE_SIZE, y + 16);
+        drawCenteredIn(g, rank.name(), RANK_FONT, x, RANK_BADGE_SIZE, y + 54);
+    }
+
+    private Color rankColor(Rank rank) {
+        switch (rank) {
+            case S:
+                return Palette.RANK_S;
+            case A:
+                return Palette.RANK_A;
+            case B:
+                return Palette.RANK_B;
+            default:
+                return Palette.RANK_C;
+        }
+    }
+
+    private void drawScoreRow(Graphics2D g, int x, int width, int y, String label, String value, Color color) {
+        g.setColor(color);
+        g.setFont(TEXT_FONT);
+        g.drawString(label, x, y);
+        FontMetrics metrics = g.getFontMetrics();
+        g.drawString(value, x + width - metrics.stringWidth(value), y);
+    }
+
+    private void drawRoundAchievements(Graphics2D g, int x, int y, int width, List<Achievement> roundAchievements) {
+        g.setColor(Palette.HUD_ACCENT);
+        drawText(g, "ACHIEVEMENT RONDE INI", SMALL_FONT, x, y);
+        if (roundAchievements == null || roundAchievements.isEmpty()) {
+            g.setColor(Palette.HUD_DIM);
+            drawText(g, "- Tidak ada achievement baru", SMALL_FONT, x, y + 20);
+            return;
+        }
+        int colWidth = width / 2;
+        int leftCount = (roundAchievements.size() + 1) / 2;
+        for (int i = 0; i < roundAchievements.size(); i++) {
+            int col = (i < leftCount) ? 0 : 1;
+            int row = (col == 0) ? i : i - leftCount;
+            g.setColor(Palette.HUD_TEXT);
+            drawText(g, "* " + roundAchievements.get(i).getTitle(), SMALL_FONT, x + col * colWidth, y + 20 + row * 18);
+        }
     }
 
     // ===== HUD =====
@@ -354,9 +559,13 @@ public class ScreenRenderer {
     }
 
     private void drawCentered(Graphics2D g, String text, Font font, int width, int y) {
+        drawCenteredIn(g, text, font, 0, width, y);
+    }
+
+    private void drawCenteredIn(Graphics2D g, String text, Font font, int x, int width, int y) {
         g.setFont(font);
         FontMetrics metrics = g.getFontMetrics();
-        g.drawString(text, (width - metrics.stringWidth(text)) / 2, y);
+        g.drawString(text, x + (width - metrics.stringWidth(text)) / 2, y);
     }
 
     private void drawText(Graphics2D g, String text, Font font, int x, int y) {

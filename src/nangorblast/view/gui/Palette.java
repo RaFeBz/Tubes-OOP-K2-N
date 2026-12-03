@@ -126,6 +126,12 @@ public final class Palette {
     public static final Color OVERLAY = new Color(0, 0, 0, 170);
     public static final Color DAMAGE_FLASH = new Color(0xFF3B3B);
 
+    // Ranking (B07)
+    public static final Color RANK_S = new Color(0xFFD166);
+    public static final Color RANK_A = new Color(0x7FD1F0);
+    public static final Color RANK_B = new Color(0x8DB255);
+    public static final Color RANK_C = new Color(0xFF6B6B);
+
     // Palet retro (easter egg, tahap 5)
     public static final Color RETRO_DARKEST = new Color(0x0F380F);
     public static final Color RETRO_DARK = new Color(0x306230);

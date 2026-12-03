@@ -4,10 +4,17 @@ import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 import javax.swing.JPanel;
 import javax.swing.Timer;
 
+import nangorblast.bonus.Achievement;
+import nangorblast.bonus.HighScoreEntry;
+import nangorblast.bonus.Rank;
 import nangorblast.core.Position;
 import nangorblast.map.MapLoader;
 
@@ -36,6 +43,7 @@ public class GamePanel extends JPanel {
         HOW_TO_PLAY,
         GAME,
         PAUSE,
+        NAME_INPUT,
         RESULT
     }
 
@@ -45,10 +53,22 @@ public class GamePanel extends JPanel {
     private final AnimationState animation;
     private final Timer animationTimer;
     private Screen screen;
-    // Snapshot terakhir yang digambar di layar GAME, PAUSE, dan RESULT.
+    // Snapshot terakhir yang digambar di layar GAME, PAUSE, NAME_INPUT, dan RESULT.
     private FrameSnapshot snapshot;
     // Pesan error yang tampil di bawah menu, atau null kalau tidak ada.
     private String errorMessage;
+    private List<HighScoreEntry> leaderboard;
+    private Set<Achievement> unlockedAchievements;
+    private int nameInputScore;
+    private int nameInputSeconds;
+    private char[] nameInputLetters;
+    private int nameInputCursor;
+    private Rank resultRank;
+    private List<Achievement> roundAchievements;
+    private int enemyPoints;
+    private int bossPoints;
+    private int lifeBonus;
+    private int timerBonus;
 
     public GamePanel() {
         this.sprites = new SpriteRenderer();
@@ -58,6 +78,11 @@ public class GamePanel extends JPanel {
         this.screen = Screen.MENU;
         this.snapshot = null;
         this.errorMessage = null;
+        this.leaderboard = new ArrayList<>();
+        this.unlockedAchievements = new HashSet<>();
+        this.nameInputLetters = new char[] {'A', 'A', 'A'};
+        this.resultRank = Rank.C;
+        this.roundAchievements = new ArrayList<>();
         this.animationTimer = new Timer(ANIMATION_DELAY_MILLIS, e -> onAnimationTick());
         setPreferredSize(new Dimension(PANEL_WIDTH, PANEL_HEIGHT));
         setBackground(Palette.HUD_BACKGROUND);
@@ -132,6 +157,44 @@ public class GamePanel extends JPanel {
         repaint();
     }
 
+    public void setLeaderboard(List<HighScoreEntry> entries) {
+        this.leaderboard = (entries == null) ? new ArrayList<>() : new ArrayList<>(entries);
+        if (screen == Screen.MENU) {
+            repaint();
+        }
+    }
+
+    public void setUnlockedAchievements(Set<Achievement> unlocked) {
+        this.unlockedAchievements = (unlocked == null) ? new HashSet<>() : new HashSet<>(unlocked);
+        if (screen == Screen.HOW_TO_PLAY) {
+            repaint();
+        }
+    }
+
+    public void showAchievementToast(Achievement achievement) {
+        effects.enqueueToast(achievement);
+        repaint();
+    }
+
+    public void showNameInput(int score, int remainingSeconds, char[] letters, int cursorIndex) {
+        this.nameInputScore = score;
+        this.nameInputSeconds = remainingSeconds;
+        this.nameInputLetters = (letters == null) ? new char[0] : letters.clone();
+        this.nameInputCursor = cursorIndex;
+        changeScreen(Screen.NAME_INPUT);
+    }
+
+    public void setResultSummary(Rank rank, List<Achievement> roundAchievements,
+            int enemyPoints, int bossPoints, int lifeBonus, int timerBonus) {
+        this.resultRank = (rank != null) ? rank : Rank.C;
+        this.roundAchievements = (roundAchievements == null)
+                ? new ArrayList<>() : new ArrayList<>(roundAchievements);
+        this.enemyPoints = enemyPoints;
+        this.bossPoints = bossPoints;
+        this.lifeBonus = lifeBonus;
+        this.timerBonus = timerBonus;
+    }
+
     /**
      * Mengganti layar. Pergantian ke layar lain memakai fade dari hitam, kecuali buka-tutup pause supaya
      * pemain tidak kehilangan pandangan ke map.
@@ -195,10 +258,10 @@ public class GamePanel extends JPanel {
         double time = animation.getTime();
         switch (screen) {
             case MENU:
-                screens.drawMenu(g2, PANEL_WIDTH, PANEL_HEIGHT, errorMessage, time);
+                screens.drawMenu(g2, PANEL_WIDTH, PANEL_HEIGHT, errorMessage, time, leaderboard);
                 break;
             case HOW_TO_PLAY:
-                screens.drawHowToPlay(g2, PANEL_WIDTH, PANEL_HEIGHT, time);
+                screens.drawHowToPlay(g2, PANEL_WIDTH, PANEL_HEIGHT, time, unlockedAchievements);
                 break;
             case GAME:
                 drawGame(g2);
@@ -207,10 +270,16 @@ public class GamePanel extends JPanel {
                 drawGame(g2);
                 screens.drawPauseOverlay(g2, PANEL_WIDTH, PANEL_HEIGHT, errorMessage);
                 break;
+            case NAME_INPUT:
+                drawGame(g2);
+                screens.drawNameInput(g2, PANEL_WIDTH, PANEL_HEIGHT,
+                        nameInputScore, nameInputSeconds, nameInputLetters, nameInputCursor);
+                break;
             case RESULT:
                 drawGame(g2);
                 if (snapshot != null) {
-                    screens.drawResult(g2, snapshot, PANEL_WIDTH, PANEL_HEIGHT, errorMessage);
+                    screens.drawResult(g2, snapshot, PANEL_WIDTH, PANEL_HEIGHT, errorMessage,
+                            resultRank, roundAchievements, enemyPoints, bossPoints, lifeBonus, timerBonus);
                 }
                 break;
             default:
