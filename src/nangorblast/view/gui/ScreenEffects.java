@@ -34,14 +34,17 @@ public class ScreenEffects {
     public static final Font BIG_TEXT_FONT = new Font(Font.SANS_SERIF, Font.BOLD, 40);
     public static final double FADE_SECONDS = 0.3;
     public static final double TOAST_SECONDS = 2.5;
+    public static final double TOAST_SLIDE_SECONDS = 0.25;
     public static final double TOAST_FADE_PART = 0.2;
-    public static final int TOAST_WIDTH = 270;
-    public static final int TOAST_HEIGHT = 54;
+    public static final int TOAST_WIDTH = 304;
+    public static final int TOAST_HEIGHT = 60;
     public static final int TOAST_MARGIN = 16;
-    public static final int TOAST_ARC = 12;
+    public static final int TOAST_ICON_SCALE = 3;
+    public static final int TOAST_SOCKET_SIZE = SpriteLibrary.UI_ICON_SIZE * TOAST_ICON_SCALE + 6;
     public static final Font TOAST_LABEL_FONT = new Font(Font.MONOSPACED, Font.BOLD, 10);
-    public static final Font TOAST_TITLE_FONT = new Font(Font.SANS_SERIF, Font.BOLD, 15);
+    public static final Font TOAST_TITLE_FONT = new Font(Font.MONOSPACED, Font.BOLD, 13);
 
+    private final SpriteRenderer sprites;
     private final Random random;
     private final Queue<Achievement> toastQueue;
     private int shakePixels;
@@ -57,6 +60,11 @@ public class ScreenEffects {
     private double toastLeft;
 
     public ScreenEffects() {
+        this(null);
+    }
+
+    public ScreenEffects(SpriteRenderer sprites) {
+        this.sprites = sprites;
         this.random = new Random();
         this.toastQueue = new LinkedList<>();
         this.shakePixels = 0;
@@ -186,25 +194,38 @@ public class ScreenEffects {
     }
 
     private void drawToast(Graphics2D g, int width, int height) {
+        double elapsed = TOAST_SECONDS - toastLeft;
+        int slideOffset = 0;
+        if (elapsed < TOAST_SLIDE_SECONDS) {
+            double progress = Math.max(0.0, elapsed / TOAST_SLIDE_SECONDS);
+            double eased = 1.0 - (1.0 - progress) * (1.0 - progress);
+            slideOffset = (int) Math.round((1.0 - eased) * (TOAST_WIDTH + TOAST_MARGIN));
+        }
         float alpha = 1.0f;
         double fadeWindow = TOAST_SECONDS * TOAST_FADE_PART;
         if (toastLeft < fadeWindow) {
             alpha = (float) Math.max(0.0, toastLeft / fadeWindow);
         }
-        int x = width - TOAST_WIDTH - TOAST_MARGIN;
+        int x = width - TOAST_WIDTH - TOAST_MARGIN + slideOffset;
         int y = height - TOAST_HEIGHT - TOAST_MARGIN;
         Graphics2D copy = (Graphics2D) g.create();
         try {
             copy.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
-            copy.setColor(Palette.withAlpha(Palette.HUD_BACKGROUND, 235));
-            copy.fillRoundRect(x, y, TOAST_WIDTH, TOAST_HEIGHT, TOAST_ARC, TOAST_ARC);
+            PixelUi.drawPanel(copy, x, y, TOAST_WIDTH, TOAST_HEIGHT);
+            int socketX = x + 11;
+            int socketY = y + (TOAST_HEIGHT - TOAST_SOCKET_SIZE) / 2;
+            PixelUi.drawSubPanel(copy, socketX, socketY, TOAST_SOCKET_SIZE, TOAST_SOCKET_SIZE,
+                    Palette.UI_PANEL_SLOT, Palette.UI_BORDER_GOLD_LIGHT, Palette.UI_BORDER_GOLD_DARK);
+            if (sprites != null) {
+                sprites.drawAchievementIcon(copy, activeToast, true, socketX + 3, socketY + 3, TOAST_ICON_SCALE);
+            }
+            int textX = socketX + TOAST_SOCKET_SIZE + 10;
             copy.setColor(Palette.HUD_ACCENT);
-            copy.drawRoundRect(x, y, TOAST_WIDTH, TOAST_HEIGHT, TOAST_ARC, TOAST_ARC);
             copy.setFont(TOAST_LABEL_FONT);
-            copy.drawString("ACHIEVEMENT UNLOCKED", x + 12, y + 18);
+            copy.drawString("ACHIEVEMENT UNLOCKED", textX, y + 23);
             copy.setColor(Palette.HUD_TEXT);
             copy.setFont(TOAST_TITLE_FONT);
-            copy.drawString(activeToast.getTitle(), x + 12, y + 40);
+            copy.drawString(activeToast.getTitle(), textX, y + 43);
         } finally {
             copy.dispose();
         }

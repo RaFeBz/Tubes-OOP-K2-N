@@ -98,21 +98,27 @@ public class GameController {
             PlayerAction choice = waitForAction();
             switch (choice) {
                 case MENU_1:
+                    audio.playGameStart();
                     startGame(DEFAULT_MAP_PATH, Game.SINGLE_PLAYER_COUNT);
                     return false;
                 case MENU_2:
                     // Co-op lokal 2 player di satu keyboard (B04): P1 WASD, P2 IJKL.
+                    audio.playGameStart();
                     startGame(DEFAULT_MAP_PATH, Game.CO_OP_PLAYER_COUNT);
                     return false;
                 case MENU_3:
+                    audio.playMenuError();
                     view.showError(FEATURE_NOT_AVAILABLE);
                     break;
                 case MENU_4:
+                    audio.playMenuSelect();
                     showHowToPlay();
                     return false;
                 case MENU_0:
+                    audio.playMenuSelect();
                     return true;
                 default:
+                    audio.playMenuError();
                     view.showError(INVALID_CHOICE);
                     break;
             }
@@ -126,6 +132,7 @@ public class GameController {
         view.setUnlockedAchievements(achievements.getAllUnlockedAchievements());
         view.showHowToPlay();
         waitForAction();
+        audio.playMenuSelect();
     }
 
     /**
@@ -231,22 +238,27 @@ public class GameController {
         }
         drainAchievementToasts();
         audio.pause();
+        audio.playPauseToggle(true);
         while (true) {
             PlayerAction choice = waitForAction();
             switch (choice) {
                 case MENU_1:
+                    audio.playPauseToggle(false);
                     engine.resume();
                     audio.resume();
                     return false;
                 case MENU_2:
+                    audio.playGameStart();
                     engine.restart();
                     achievements.resetRound(engine.getGame());
                     audio.startSession();
                     return false;
                 case MENU_3:
+                    audio.playMenuSelect();
                     returnToMenu();
                     return true;
                 default:
+                    audio.playMenuError();
                     view.showError(INVALID_CHOICE);
                     break;
             }
@@ -290,10 +302,13 @@ public class GameController {
             PlayerAction choice = waitForAction();
             switch (choice) {
                 case MENU_1:
+                    audio.playGameStart();
                     return true;
                 case MENU_2:
+                    audio.playMenuSelect();
                     return false;
                 default:
+                    audio.playMenuError();
                     view.showError(INVALID_CHOICE);
                     break;
             }
@@ -306,6 +321,7 @@ public class GameController {
     private void drainAchievementToasts() {
         Achievement unlocked = achievements.pollToast();
         while (unlocked != null) {
+            audio.playAchievementUnlock();
             view.showAchievementToast(unlocked);
             unlocked = achievements.pollToast();
         }
@@ -328,21 +344,26 @@ public class GameController {
             switch (action) {
                 case MOVE_UP:
                     letters[cursor] = shiftLetter(letters[cursor], 1);
+                    audio.playMenuSelect();
                     view.showNameInput(score, remainingSeconds, letters, cursor);
                     break;
                 case MOVE_DOWN:
                     letters[cursor] = shiftLetter(letters[cursor], -1);
+                    audio.playMenuSelect();
                     view.showNameInput(score, remainingSeconds, letters, cursor);
                     break;
                 case MOVE_LEFT:
                     cursor = (cursor + HighScoreEntry.NAME_LENGTH - 1) % HighScoreEntry.NAME_LENGTH;
+                    audio.playMenuSelect();
                     view.showNameInput(score, remainingSeconds, letters, cursor);
                     break;
                 case MOVE_RIGHT:
                     cursor = (cursor + 1) % HighScoreEntry.NAME_LENGTH;
+                    audio.playMenuSelect();
                     view.showNameInput(score, remainingSeconds, letters, cursor);
                     break;
                 case PLACE_BOMB:
+                    audio.playNameConfirm();
                     confirmed = true;
                     break;
                 default:
