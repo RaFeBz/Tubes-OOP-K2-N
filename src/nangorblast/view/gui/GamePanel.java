@@ -73,7 +73,7 @@ public class GamePanel extends JPanel {
     public GamePanel() {
         this.sprites = new SpriteRenderer();
         this.screens = new ScreenRenderer(sprites);
-        this.effects = new ScreenEffects();
+        this.effects = new ScreenEffects(sprites);
         this.animation = new AnimationState();
         this.screen = Screen.MENU;
         this.snapshot = null;
@@ -273,13 +273,13 @@ public class GamePanel extends JPanel {
             case NAME_INPUT:
                 drawGame(g2);
                 screens.drawNameInput(g2, PANEL_WIDTH, PANEL_HEIGHT,
-                        nameInputScore, nameInputSeconds, nameInputLetters, nameInputCursor);
+                        nameInputScore, nameInputSeconds, nameInputLetters, nameInputCursor, time);
                 break;
             case RESULT:
                 drawGame(g2);
                 if (snapshot != null) {
                     screens.drawResult(g2, snapshot, PANEL_WIDTH, PANEL_HEIGHT, errorMessage,
-                            resultRank, roundAchievements, enemyPoints, bossPoints, lifeBonus, timerBonus);
+                            resultRank, roundAchievements, enemyPoints, bossPoints, lifeBonus, timerBonus, time);
                 }
                 break;
             default:
