@@ -69,7 +69,10 @@ public class Main {
             CliView view = new CliView(terminal);
             if (args.length == 0) {
                 input = new KeyboardInputHandler(terminal);
-                new GameController(view, input, audio).showMenu();
+                GameController controller = new GameController(view, input, audio);
+                // Menu 3 (Map Maker, B03) memakai CliView sebagai tampilan dan pembaca input teksnya.
+                controller.setMapMakerView(view);
+                controller.showMenu();
             } else {
                 view.showError(UNKNOWN_ARGUMENT + args[0]);
             }
