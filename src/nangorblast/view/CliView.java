@@ -1,8 +1,11 @@
 package nangorblast.view;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.jline.terminal.Terminal;
 
@@ -13,6 +16,9 @@ import nangorblast.bomb.Explosion;
 import nangorblast.bomb.NormalBomb;
 import nangorblast.bomb.PumpedBomb;
 import nangorblast.bomb.RemoteBomb;
+import nangorblast.bonus.Achievement;
+import nangorblast.bonus.HighScoreEntry;
+import nangorblast.bonus.Rank;
 import nangorblast.core.Game;
 import nangorblast.core.GameState;
 import nangorblast.core.Position;
@@ -49,6 +55,14 @@ public class CliView implements GameView {
     private final Terminal terminal;
     // Simbol untuk tiap class entity. Dicari dari class entity ke atas (lihat symbolFor).
     private final Map<Class<?>, Character> symbols;
+    private List<HighScoreEntry> leaderboard;
+    private Set<Achievement> unlockedAchievements;
+    private Rank lastRank;
+    private List<Achievement> roundAchievements;
+    private int enemyPoints;
+    private int bossPoints;
+    private int lifeBonus;
+    private int timerBonus;
 
     /**
      * Membuat tampilan CLI. Melempar IllegalArgumentException kalau terminal null (kontrak no. 15).
@@ -59,6 +73,10 @@ public class CliView implements GameView {
         }
         this.terminal = terminal;
         this.symbols = new HashMap<>();
+        this.leaderboard = new ArrayList<>();
+        this.unlockedAchievements = new HashSet<>();
+        this.lastRank = Rank.C;
+        this.roundAchievements = new ArrayList<>();
         symbols.put(IndestructibleBlock.class, MapLoader.INDESTRUCTIBLE);
         symbols.put(DestructibleBlock.class, MapLoader.DESTRUCTIBLE);
         symbols.put(ReinforcedBlock.class, MapLoader.REINFORCED);
@@ -70,7 +88,7 @@ public class CliView implements GameView {
     }
 
     /**
-     * Membersihkan layar lalu menampilkan menu utama. Nomor pilihan sama dengan yang dibaca GameController.
+     * Membersihkan layar lalu menampilkan menu utama dan Top 5 Leaderboard.
      */
     @Override
     public void showMenu() {
@@ -82,12 +100,13 @@ public class CliView implements GameView {
         sb.append("3. Map Maker\n");
         sb.append("4. How to Play\n");
         sb.append("0. Exit\n\n");
-        sb.append("Pilih menu (0-4): ");
+        appendLeaderboard(sb);
+        sb.append("\nPilih menu (0-4): ");
         print(sb.toString());
     }
 
     /**
-     * Membersihkan layar lalu menampilkan tujuan game dan daftar kontrol P1, P2, pause, dan menu pause.
+     * Membersihkan layar lalu menampilkan tujuan game, daftar kontrol, dan koleksi achievement.
      */
     @Override
     public void showHowToPlay() {
@@ -105,7 +124,8 @@ public class CliView implements GameView {
         sb.append("Suara     : M untuk mute atau unmute (di menu maupun saat main)\n");
         sb.append("Saat pause: 1 lanjut, 2 restart, 3 kembali ke menu\n");
         sb.append("WIN/LOSE  : 1 main lagi, 2 kembali ke menu\n\n");
-        sb.append("Tekan tombol apa saja untuk kembali ke menu.");
+        appendAchievementCollection(sb);
+        sb.append("\nTekan tombol apa saja untuk kembali ke menu.");
         print(sb.toString());
     }
 
@@ -160,7 +180,7 @@ public class CliView implements GameView {
     }
 
     /**
-     * Membersihkan layar, menampilkan map terakhir, hasil WIN atau LOSE, score akhir, dan pilihan berikutnya.
+     * Membersihkan layar, menampilkan map terakhir, hasil WIN atau LOSE, ranking, rincian skor, dan achievement.
      */
     @Override
     public void showGameOver(Game game) {
@@ -176,11 +196,111 @@ public class CliView implements GameView {
         } else {
             sb.append("=== KALAH! ===\n");
         }
-        sb.append("Score akhir: ").append(game.getScore()).append("\n\n");
-        sb.append("1. Main lagi\n");
+        sb.append("Ranking    : ").append(lastRank).append('\n');
+        sb.append("Enemy      : +").append(enemyPoints).append('\n');
+        sb.append("Boss       : +").append(bossPoints).append('\n');
+        sb.append("Bonus Nyawa: +").append(lifeBonus).append('\n');
+        sb.append("Bonus Timer: +").append(timerBonus).append('\n');
+        sb.append("Total Score: ").append(game.getScore()).append('\n');
+        if (!roundAchievements.isEmpty()) {
+            sb.append("\nAchievement ronde ini:\n");
+            for (Achievement achievement : roundAchievements) {
+                sb.append("- ").append(achievement.getTitle()).append('\n');
+            }
+        }
+        sb.append("\n1. Main lagi\n");
         sb.append("2. Kembali ke menu\n");
         sb.append("Pilih (1-2): ");
         print(sb.toString());
+    }
+
+    @Override
+    public void setLeaderboard(List<HighScoreEntry> entries) {
+        if (entries == null) {
+            this.leaderboard = new ArrayList<>();
+        } else {
+            this.leaderboard = new ArrayList<>(entries);
+        }
+    }
+
+    @Override
+    public void setUnlockedAchievements(Set<Achievement> unlocked) {
+        if (unlocked == null) {
+            this.unlockedAchievements = new HashSet<>();
+        } else {
+            this.unlockedAchievements = new HashSet<>(unlocked);
+        }
+    }
+
+    @Override
+    public void showAchievementToast(Achievement achievement) {
+        // Tidak mencetak toast di CLI agar tidak merusak tampilan map yang sedang berjalan.
+    }
+
+    @Override
+    public void showNameInput(int score, int remainingSeconds, char[] letters, int cursorIndex) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(CLEAR_SCREEN);
+        sb.append("=== NEW HIGH SCORE! ===\n\n");
+        sb.append("Score: ").append(score)
+                .append("   Sisa Timer: ").append(remainingSeconds).append("s\n\n");
+        sb.append("Nama: ");
+        if (letters != null) {
+            for (int i = 0; i < letters.length; i++) {
+                if (i == cursorIndex) {
+                    sb.append('[').append(letters[i]).append(']');
+                } else {
+                    sb.append(' ').append(letters[i]).append(' ');
+                }
+                if (i + 1 < letters.length) {
+                    sb.append(' ');
+                }
+            }
+        }
+        sb.append("\n\nW/S ganti huruf, A/D pindah slot, B konfirmasi\n");
+        print(sb.toString());
+    }
+
+    @Override
+    public void setResultSummary(Rank rank, List<Achievement> roundAchievements,
+            int enemyPoints, int bossPoints, int lifeBonus, int timerBonus) {
+        this.lastRank = (rank != null) ? rank : Rank.C;
+        if (roundAchievements == null) {
+            this.roundAchievements = new ArrayList<>();
+        } else {
+            this.roundAchievements = new ArrayList<>(roundAchievements);
+        }
+        this.enemyPoints = enemyPoints;
+        this.bossPoints = bossPoints;
+        this.lifeBonus = lifeBonus;
+        this.timerBonus = timerBonus;
+    }
+
+    private void appendLeaderboard(StringBuilder sb) {
+        sb.append("--- TOP 5 LEADERBOARD ---\n");
+        if (leaderboard.isEmpty()) {
+            sb.append("Belum ada skor\n");
+            return;
+        }
+        for (int i = 0; i < leaderboard.size(); i++) {
+            HighScoreEntry entry = leaderboard.get(i);
+            sb.append(i + 1).append(". ")
+                    .append(entry.getName()).append("   ")
+                    .append(entry.getScore()).append("   (")
+                    .append(entry.getRemainingSeconds()).append("s)\n");
+        }
+    }
+
+    private void appendAchievementCollection(StringBuilder sb) {
+        sb.append("--- KOLEKSI ACHIEVEMENT ---\n");
+        for (Achievement achievement : Achievement.values()) {
+            if (unlockedAchievements.contains(achievement)) {
+                sb.append("- ").append(achievement.getTitle())
+                        .append(": ").append(achievement.getDescription()).append('\n');
+            } else {
+                sb.append("- ???\n");
+            }
+        }
     }
 
     /**
