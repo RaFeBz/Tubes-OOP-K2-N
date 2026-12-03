@@ -1,12 +1,14 @@
 package nangorblast.mapmaker;
 
+import java.io.File;
+import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
-
 import nangorblast.core.Position;
 import nangorblast.exception.InvalidMapException;
 import nangorblast.map.GameMap;
 import nangorblast.map.MapLoader;
+import nangorblast.map.MapValidator;
 import nangorblast.powerup.PowerUpType;
 
 /**
@@ -15,6 +17,7 @@ import nangorblast.powerup.PowerUpType;
 public class MapEditor {
 
     public static final String CUSTOM_MAP_DIR = "config/custom";
+
 
     private final char[][] layout;
     private final Map<Position, PowerUpType> hiddenPowerUps;
@@ -34,7 +37,12 @@ public class MapEditor {
     public MapEditor() {
         this.layout = new char[GameMap.HEIGHT][GameMap.WIDTH];
         this.hiddenPowerUps = new HashMap<>();
-        // TODO: isi layout awal, misalnya tepi INDESTRUCTIBLE dan sisanya FLOOR
+        for (int y = 0; y < GameMap.HEIGHT; y++) {
+            for (int x = 0; x < GameMap.WIDTH; x++) {
+                boolean onEdge = x == 0 || y == 0 || x == GameMap.WIDTH - 1 || y == GameMap.HEIGHT - 1;
+                this.layout[y][x] = onEdge ? MapLoader.INDESTRUCTIBLE : MapLoader.FLOOR;
+            }
+        }
     }
 
     /**
@@ -56,7 +64,15 @@ public class MapEditor {
      * Dipakai oleh: tampilan Map Maker (CLI atau GUI).
      */
     public void place(Position pos, char symbol) {
-        // TODO
+        checkPosition(pos);
+        if (!isLegendSymbol(symbol)) {
+            throw new IllegalArgumentException("Simbol '" + symbol + "' tidak dikenal.");
+        }
+        layout[pos.getY()][pos.getX()] = symbol;
+        // Hidden power-up hanya berlaku di Destructible Block, jadi dibuang kalau block-nya ditimpa
+        if (symbol != MapLoader.DESTRUCTIBLE) {
+            hiddenPowerUps.remove(pos);
+        }
     }
 
     /**
@@ -74,7 +90,14 @@ public class MapEditor {
      * Dipakai oleh: tampilan Map Maker.
      */
     public void placeHiddenPowerUp(Position pos, PowerUpType type) {
-        // TODO
+        checkPosition(pos);
+        if (type == null) {
+            throw new IllegalArgumentException("Jenis power-up tidak boleh kosong.");
+        }
+        if (layout[pos.getY()][pos.getX()] != MapLoader.DESTRUCTIBLE) {
+            throw new IllegalArgumentException("Power-up hanya bisa disembunyikan di Destructible Block (D).");
+        }
+        hiddenPowerUps.put(pos, type);
     }
 
     /**
@@ -99,7 +122,91 @@ public class MapEditor {
      * Dipakai oleh: tampilan Map Maker.
      */
     public void save(String name) throws InvalidMapException {
-        // TODO
+        String mapName = checkName(name);
+
+        // Syarat spek yang tidak diperiksa MapValidator
+        if (!hiddenPowerUps.containsValue(PowerUpType.REMOTE_DETONATOR)) {
+            throw new InvalidMapException(
+                    "Map harus punya minimal satu Remote Detonator di hidden power-up.");
+        }
+
+        validateLayout();
+
+        String path = CUSTOM_MAP_DIR + "/" + mapName + ".txt";
+        try {
+            MapWriter.write(layout, hiddenPowerUps, path);
+        } catch (IOException e) {
+            throw new InvalidMapException("Gagal menyimpan map", e);
+        }
+    }
+
+    // Menulis layout ke file sementara, membacanya dengan MapLoader, lalu memvalidasinya
+    // dengan MapValidator. Dengan begitu aturan baca map tidak ditulis dua kali.
+    private void validateLayout() throws InvalidMapException {
+        File temp = null;
+        try {
+            temp = File.createTempFile("nangorblast_map_", ".txt");
+            MapWriter.write(layout, hiddenPowerUps, temp.getPath());
+            GameMap map = MapLoader.load(temp.getPath());
+            new MapValidator().validate(map);
+        } catch (IOException e) {
+            throw new InvalidMapException("Gagal menyimpan map", e);
+        } finally {
+            if (temp != null) {
+                temp.delete();
+            }
+        }
+    }
+
+    // Nama file hanya boleh huruf, angka, '_' dan '-' supaya tidak keluar dari folder custom
+    private static String checkName(String name) {
+        if (name == null || name.trim().isEmpty()) {
+            throw new IllegalArgumentException("Nama map tidak boleh kosong.");
+        }
+        String trimmed = name.trim();
+        for (int i = 0; i < trimmed.length(); i++) {
+            char c = trimmed.charAt(i);
+            boolean allowed = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+                    || (c >= '0' && c <= '9') || c == '_' || c == '-';
+            if (!allowed) {
+                throw new IllegalArgumentException(
+                        "Nama map hanya boleh berisi huruf, angka, '_' dan '-'.");
+            }
+        }
+        return trimmed;
+    }
+
+    // Simbol legenda yang boleh dipasang editor: # D R . P E B X W S G g (konstanta MapLoader)
+    private static boolean isLegendSymbol(char symbol) {
+        switch (symbol) {
+            case MapLoader.INDESTRUCTIBLE:
+            case MapLoader.DESTRUCTIBLE:
+            case MapLoader.REINFORCED:
+            case MapLoader.FLOOR:
+            case MapLoader.PLAYER_SPAWN:
+            case MapLoader.ENEMY_SPAWN:
+            case MapLoader.BOSS_SPAWN:
+            case MapLoader.EXIT:
+            case MapLoader.WATER:
+            case MapLoader.SWITCH:
+            case MapLoader.GATE_CLOSED:
+            case MapLoader.GATE_OPEN:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    // Posisi harus tidak null dan berada di dalam map 14x10
+    private static void checkPosition(Position pos) {
+        if (pos == null) {
+            throw new IllegalArgumentException("Posisi tidak boleh kosong.");
+        }
+        if (pos.getX() < 0 || pos.getX() >= GameMap.WIDTH
+                || pos.getY() < 0 || pos.getY() >= GameMap.HEIGHT) {
+            throw new IllegalArgumentException("Posisi (" + pos.getX() + "," + pos.getY()
+                    + ") di luar map " + GameMap.WIDTH + "x" + GameMap.HEIGHT + ".");
+        }
     }
 
     /**
@@ -113,8 +220,8 @@ public class MapEditor {
      * Dipakai oleh: tampilan Map Maker untuk menggambar layout.
      */
     public char getSymbol(Position pos) {
-        // TODO
-        return MapLoader.FLOOR;
+        checkPosition(pos);
+        return layout[pos.getY()][pos.getX()];
     }
 
     public char[][] getLayout() {

@@ -25,12 +25,14 @@ import nangorblast.entity.Player;
 import nangorblast.map.GameMap;
 import nangorblast.map.MapLoader;
 import nangorblast.map.Tile;
+import nangorblast.mapmaker.MapEditor;
 import nangorblast.powerup.PowerUp;
+import nangorblast.powerup.PowerUpType;
 
 /**
  * Tampilan berbasis teks di terminal.
  */
-public class CliView implements GameView {
+public class CliView implements GameView, MapMakerView {
 
     // Kode ANSI: pindahkan kursor ke pojok kiri atas, lalu hapus seluruh layar.
     public static final String CLEAR_SCREEN = "\u001b[H\u001b[2J";
@@ -47,6 +49,8 @@ public class CliView implements GameView {
     public static final char EMPTY_SYMBOL = ' ';
 
     private final Terminal terminal;
+    // Pembaca input teks untuk Map Maker (B03).
+    private final TerminalLineReader lineReader;
     // Simbol untuk tiap class entity. Dicari dari class entity ke atas (lihat symbolFor).
     private final Map<Class<?>, Character> symbols;
 
@@ -58,6 +62,7 @@ public class CliView implements GameView {
             throw new IllegalArgumentException("Terminal tidak boleh null");
         }
         this.terminal = terminal;
+        this.lineReader = new TerminalLineReader(terminal);
         this.symbols = new HashMap<>();
         symbols.put(IndestructibleBlock.class, MapLoader.INDESTRUCTIBLE);
         symbols.put(DestructibleBlock.class, MapLoader.DESTRUCTIBLE);
@@ -181,6 +186,85 @@ public class CliView implements GameView {
         sb.append("2. Kembali ke menu\n");
         sb.append("Pilih (1-2): ");
         print(sb.toString());
+    }
+
+    /**
+     * Membersihkan layar lalu menggambar editor Map Maker (B03): nomor kolom, layout, hidden power-up,
+     * status, petunjuk perintah, dan message. editor null diabaikan.
+     */
+    @Override
+    public void showEditor(MapEditor editor, String status, String message) {
+        if (editor == null) {
+            return;
+        }
+        print(CLEAR_SCREEN + buildEditorScreen(editor, status, message));
+    }
+
+    /**
+     * Membaca satu baris teks untuk Map Maker. Mengembalikan null kalau input ditutup.
+     */
+    @Override
+    public String readLine(String prompt) throws InterruptedException {
+        return lineReader.readLine(prompt);
+    }
+
+    /**
+     * Membangun teks layar editor. Hanya membaca editor, tidak mencetak apa pun.
+     */
+    String buildEditorScreen(MapEditor editor, String status, String message) {
+        char[][] layout = editor.getLayout();
+        StringBuilder sb = new StringBuilder();
+        sb.append("=== MAP MAKER ===\n\n");
+        appendColumnHeader(sb, layout[0].length);
+        for (int y = 0; y < layout.length; y++) {
+            sb.append(y).append("  ").append(layout[y]).append('\n');
+        }
+        sb.append('\n');
+        appendHiddenPowerUps(sb, editor, layout);
+        sb.append(status == null ? "" : status).append("\n\n");
+        sb.append("Perintah:\n");
+        sb.append("  x y simbol     pasang simbol di kolom x, baris y. Contoh: 3 3 S\n");
+        sb.append("  h x y JENIS    sembunyikan power-up di block D. Contoh: h 9 1 REMOTE_DETONATOR\n");
+        sb.append("  s nama         simpan ke config/custom/nama.txt\n");
+        sb.append("  q              kembali ke menu\n");
+        sb.append("Simbol: # Indestructible, D Destructible, R Reinforced, . lantai, P player, E enemy,\n");
+        sb.append("        B boss, X exit, W Water, S Switch, G Gate CLOSED, g Gate OPEN\n");
+        if (message != null && !message.isEmpty()) {
+            sb.append('\n').append(message).append('\n');
+        }
+        sb.append('\n');
+        return sb.toString();
+    }
+
+    // Dua baris nomor kolom: puluhan lalu satuan, sejajar dengan isi layout (diawali tiga spasi).
+    private void appendColumnHeader(StringBuilder sb, int width) {
+        sb.append("   ");
+        for (int x = 0; x < width; x++) {
+            sb.append(x >= 10 ? (char) ('0' + x / 10) : EMPTY_SYMBOL);
+        }
+        sb.append("\n   ");
+        for (int x = 0; x < width; x++) {
+            sb.append((char) ('0' + x % 10));
+        }
+        sb.append('\n');
+    }
+
+    // Satu baris per hidden power-up, urut per baris lalu kolom.
+    private void appendHiddenPowerUps(StringBuilder sb, MapEditor editor, char[][] layout) {
+        boolean any = false;
+        for (int y = 0; y < layout.length; y++) {
+            for (int x = 0; x < layout[y].length; x++) {
+                Position p = new Position(x, y);
+                PowerUpType type = editor.getHiddenPowerUps().get(p);
+                if (type != null) {
+                    sb.append("Hidden power-up: ").append(p).append(' ').append(type.name()).append('\n');
+                    any = true;
+                }
+            }
+        }
+        if (!any) {
+            sb.append("Hidden power-up: belum ada\n");
+        }
     }
 
     /**

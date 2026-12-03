@@ -1,9 +1,15 @@
 package nangorblast.controller;
 
 import nangorblast.audio.AudioManager;
+import nangorblast.bonus.Achievement;
+import nangorblast.bonus.AchievementTracker;
+import nangorblast.bonus.HighScoreEntry;
+import nangorblast.bonus.Leaderboard;
+import nangorblast.bonus.Rank;
 import nangorblast.core.Game;
 import nangorblast.core.GameLogger;
 import nangorblast.core.GameState;
+import nangorblast.exception.HighScoreException;
 import nangorblast.exception.InvalidMapException;
 import nangorblast.input.InputCommand;
 import nangorblast.input.InputHandler;
@@ -12,6 +18,7 @@ import nangorblast.map.GameMap;
 import nangorblast.map.MapLoader;
 import nangorblast.map.MapValidator;
 import nangorblast.view.GameView;
+import nangorblast.view.MapMakerView;
 
 /**
  * Controller di MVC: mengatur alur menu utama, How to Play, mulai game, menu pause, dan layar hasil (F09).
@@ -27,11 +34,17 @@ public class GameController {
     public static final String FEATURE_NOT_AVAILABLE = "Fitur belum tersedia.";
     public static final String MAP_ERROR_PREFIX = "Map tidak bisa dimuat: ";
     public static final String PRESS_ANY_KEY = "Tekan tombol apa saja untuk kembali ke menu.";
+    private static final char FIRST_LETTER = 'A';
+    private static final int ALPHABET_SIZE = 26;
 
     private final GameView view;
     private final InputHandler input;
     // Musik dan efek bunyi (B06). Semua pemanggilan dari class ini terjadi di thread utama.
     private final AudioManager audio;
+    // Tampilan Map Maker (B03). null berarti Map Maker belum tersedia, lihat setMapMakerView.
+    private MapMakerView mapMakerView;
+    private final AchievementTracker achievements;
+    private final Leaderboard leaderboard;
     // Engine sesi yang sedang berjalan, atau null kalau sedang di menu.
     private GameEngine engine;
 
@@ -45,14 +58,32 @@ public class GameController {
         this.view = view;
         this.input = input;
         this.audio = audio;
+        this.achievements = new AchievementTracker();
+        this.leaderboard = new Leaderboard();
+        try {
+            this.leaderboard.load();
+        } catch (HighScoreException e) {
+            GameLogger.getInstance().error("Leaderboard gagal dimuat", e);
+        }
         this.engine = null;
+        this.mapMakerView = null;
+    }
+
+    /**
+     * Mendaftarkan tampilan Map Maker (B03), misalnya CliView yang juga mengimplementasikan MapMakerView.
+     * Selama belum didaftarkan (atau null), menu 3 menampilkan "Fitur belum tersedia".
+     */
+    public void setMapMakerView(MapMakerView mapMakerView) {
+        this.mapMakerView = mapMakerView;
     }
 
     /**
      * Menampilkan menu utama dan menjalankan pilihan pemain sampai pemain memilih Exit.
      * Aturan (F09):
      * - 1 Start Game, 2 Start Co-op (B04), 3 Map Maker (B03), 4 How to Play, 0 Exit.
-     * - Co-op dan Map Maker belum ada: pesan "Fitur belum tersedia" tampil di bawah menu, lalu menunggu pilihan lagi.
+     * - Map Maker (B03) membuka editor lewat MapMakerController. Kalau tampilan Map Maker belum didaftarkan,
+     *   pesan "Fitur belum tersedia" tampil di bawah menu, lalu menunggu pilihan lagi.
+     * - Setelah editor ditutup, menu utama tampil lagi.
      * - Tombol lain memunculkan pesan error lalu menunggu input ulang.
      * - Setelah How to Play atau satu sesi permainan selesai, menu utama tampil lagi.
      * Kondisi gagal:
@@ -64,6 +95,7 @@ public class GameController {
             boolean exitChosen = false;
             while (!exitChosen) {
                 audio.playMenuMusic();
+                view.setLeaderboard(leaderboard.getEntries());
                 view.showMenu();
                 exitChosen = handleMenuChoice();
             }
@@ -87,8 +119,12 @@ public class GameController {
                     startGame(DEFAULT_MAP_PATH, Game.CO_OP_PLAYER_COUNT);
                     return false;
                 case MENU_3:
-                    view.showError(FEATURE_NOT_AVAILABLE);
-                    break;
+                    if (mapMakerView == null) {
+                        view.showError(FEATURE_NOT_AVAILABLE);
+                        break;
+                    }
+                    runMapMaker();
+                    return false;
                 case MENU_4:
                     showHowToPlay();
                     return false;
@@ -102,9 +138,17 @@ public class GameController {
     }
 
     /**
+     * Membuka editor Map Maker (B03) sampai pemain keluar dari editor.
+     */
+    private void runMapMaker() throws InterruptedException {
+        new MapMakerController(mapMakerView).run();
+    }
+
+    /**
      * Menampilkan tujuan game dan daftar kontrol, lalu kembali ke menu setelah tombol apa saja ditekan.
      */
     private void showHowToPlay() throws InterruptedException {
+        view.setUnlockedAchievements(achievements.getAllUnlockedAchievements());
         view.showHowToPlay();
         waitForAction();
     }
@@ -145,9 +189,11 @@ public class GameController {
         Game game = new Game(map, playerCount);
         game.initialize();
         game.setGameState(GameState.PLAYING);
-        // AudioManager mendengar event Game baru ini (B06). Restart memakai Game dan eventBus yang sama,
-        // jadi AudioManager tetap terdaftar setelah restart.
+        // AudioManager dan AchievementTracker mendengar event Game baru ini. Restart memakai Game dan eventBus
+        // yang sama, jadi keduanya tetap terdaftar setelah restart.
         game.getEventBus().subscribe(audio);
+        achievements.resetRound(game);
+        game.getEventBus().subscribe(achievements);
         return game;
     }
 
@@ -174,6 +220,7 @@ public class GameController {
                     audio.toggleMute();
                 }
                 audio.applyChanges();
+                drainAchievementToasts();
                 if (state == GameState.PAUSED && handlePauseChoice()) {
                     return false;
                 }
@@ -204,6 +251,10 @@ public class GameController {
      * Mengembalikan true kalau pemain kembali ke menu utama.
      */
     private boolean handlePauseChoice() throws InterruptedException {
+        synchronized (engine.getLock()) {
+            achievements.checkPauseAchievement(engine.getGame());
+        }
+        drainAchievementToasts();
         audio.pause();
         while (true) {
             PlayerAction choice = waitForAction();
@@ -214,6 +265,7 @@ public class GameController {
                     return false;
                 case MENU_2:
                     engine.restart();
+                    achievements.resetRound(engine.getGame());
                     audio.startSession();
                     return false;
                 case MENU_3:
@@ -242,7 +294,23 @@ public class GameController {
      */
     private boolean showResult() throws InterruptedException {
         engine.stop();
-        view.showGameOver(engine.getGame());
+        drainAchievementToasts();
+        Game game = engine.getGame();
+        if (game.getGameState() == GameState.WIN) {
+            int remainingSeconds = (int) Math.floor(Math.max(0.0, game.getTimer()));
+            if (leaderboard.qualifies(game.getScore(), remainingSeconds)) {
+                handleHighScoreInput(game.getScore(), remainingSeconds);
+            }
+        }
+        Rank rank = Rank.fromResult(game.getGameState(), game.getScore());
+        view.setResultSummary(
+                rank,
+                achievements.getRoundAchievements(),
+                achievements.getEnemyPoints(),
+                achievements.getBossPoints(),
+                achievements.getLifeBonus(),
+                achievements.getTimerBonus());
+        view.showGameOver(game);
         while (true) {
             PlayerAction choice = waitForAction();
             switch (choice) {
@@ -255,6 +323,69 @@ public class GameController {
                     break;
             }
         }
+    }
+
+    /**
+     * Mengosongkan antrean toast achievement dan mengirimkannya ke view (dipanggil di luar lock engine).
+     */
+    private void drainAchievementToasts() {
+        Achievement unlocked = achievements.pollToast();
+        while (unlocked != null) {
+            view.showAchievementToast(unlocked);
+            unlocked = achievements.pollToast();
+        }
+    }
+
+    /**
+     * Alur isi nama 3 huruf gaya arcade setelah WIN yang masuk Top 5 leaderboard.
+     */
+    private void handleHighScoreInput(int score, int remainingSeconds) throws InterruptedException {
+        char[] letters = new char[HighScoreEntry.NAME_LENGTH];
+        for (int i = 0; i < letters.length; i++) {
+            letters[i] = FIRST_LETTER;
+        }
+        int cursor = 0;
+        view.showNameInput(score, remainingSeconds, letters, cursor);
+
+        boolean confirmed = false;
+        while (!confirmed) {
+            PlayerAction action = waitForAction();
+            switch (action) {
+                case MOVE_UP:
+                    letters[cursor] = shiftLetter(letters[cursor], 1);
+                    view.showNameInput(score, remainingSeconds, letters, cursor);
+                    break;
+                case MOVE_DOWN:
+                    letters[cursor] = shiftLetter(letters[cursor], -1);
+                    view.showNameInput(score, remainingSeconds, letters, cursor);
+                    break;
+                case MOVE_LEFT:
+                    cursor = (cursor + HighScoreEntry.NAME_LENGTH - 1) % HighScoreEntry.NAME_LENGTH;
+                    view.showNameInput(score, remainingSeconds, letters, cursor);
+                    break;
+                case MOVE_RIGHT:
+                    cursor = (cursor + 1) % HighScoreEntry.NAME_LENGTH;
+                    view.showNameInput(score, remainingSeconds, letters, cursor);
+                    break;
+                case PLACE_BOMB:
+                    confirmed = true;
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        try {
+            leaderboard.addEntry(new HighScoreEntry(new String(letters), score, remainingSeconds));
+            view.setLeaderboard(leaderboard.getEntries());
+        } catch (HighScoreException e) {
+            GameLogger.getInstance().error("Leaderboard gagal disimpan", e);
+        }
+    }
+
+    private char shiftLetter(char current, int delta) {
+        int offset = (current - FIRST_LETTER + delta + ALPHABET_SIZE) % ALPHABET_SIZE;
+        return (char) (FIRST_LETTER + offset);
     }
 
     /**
