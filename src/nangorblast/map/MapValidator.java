@@ -5,7 +5,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
-
 import nangorblast.core.Position;
 import nangorblast.enemy.boss.Leviathan;
 import nangorblast.exception.InvalidMapException;
@@ -48,12 +47,101 @@ public class MapValidator {
         if (!hasSolvablePath(map)) {
             // hasSolvablePath hanya menjawab ya/tidak, jadi pesan detailnya dibuat di sini.
             if (!canReachBossArena(map)) {
-                throw new InvalidMapException("Tidak ada jalur dari spawn player " + map.getPlayerSpawn()
-                        + " ke area pertarungan boss " + Leviathan.ARENA_MIN + " sampai " + Leviathan.ARENA_MAX + ".");
+                throw new InvalidMapException(noBossArenaPathMessage(map));
             }
-            throw new InvalidMapException("Tidak ada jalur dari spawn player " + map.getPlayerSpawn()
-                    + " ke exit " + map.getExit() + ".");
+            throw new InvalidMapException(noExitPathMessage(map));
         }
+    }
+
+    /**
+     * Menjalankan semua pemeriksaan map tanpa berhenti di pelanggaran pertama, lalu mengembalikan semua
+     * pesan kesalahannya. Dipakai Map Maker supaya pemain melihat semua masalah sekaligus.
+     * Aturan (B03):
+     * - Urutan dan isi pesannya sama dengan validate: ukuran, spawn player, enemy, boss, exit, tile spawn,
+     *   spawn bertumpuk, lalu jalur ke area boss dan ke exit (dua-duanya dilaporkan, tidak hanya yang pertama).
+     * - Ukuran map salah: hanya itu yang dilaporkan, karena pemeriksaan lain tidak bermakna.
+     * - Pemeriksaan yang butuh spawn player (jalur) atau exit dilewati kalau spawn itu tidak ada, supaya
+     *   tidak muncul pesan lanjutan seperti "dari spawn player null". Kekurangan spawn itu sendiri sudah
+     *   dilaporkan oleh pemeriksaan jumlah.
+     * Kondisi gagal:
+     * - Tidak melempar exception. map null menghasilkan satu pesan.
+     * Contoh:
+     * - blue_resort.txt: list kosong.
+     * - Map tanpa P, tanpa B, dan 4 spawn E: tiga pesan (jumlah player, enemy, boss).
+     * Dipakai oleh: MapEditor.save.
+     */
+    public List<String> collectErrors(GameMap map) {
+        List<String> errors = new ArrayList<>();
+        if (map == null) {
+            errors.add("Map tidak boleh kosong.");
+            return errors;
+        }
+        try {
+            checkMapDimensions(map);
+        } catch (InvalidMapException e) {
+            errors.add(e.getMessage());
+            return errors;
+        }
+        collect(errors, () -> checkPlayerSpawn(map));
+        collect(errors, () -> checkEnemySpawns(map));
+        collect(errors, () -> checkBossSpawn(map));
+        collect(errors, () -> checkExit(map));
+        collectSpawnTileErrors(errors, map);
+        collect(errors, () -> checkSpawnOverlaps(map));
+        collectPathErrors(errors, map);
+        return errors;
+    }
+
+    // Satu pemeriksaan yang boleh melempar InvalidMapException.
+    private interface Check {
+        void run() throws InvalidMapException;
+    }
+
+    // Menjalankan check, lalu mencatat pesannya kalau gagal.
+    private void collect(List<String> errors, Check check) {
+        try {
+            check.run();
+        } catch (InvalidMapException e) {
+            errors.add(e.getMessage());
+        }
+    }
+
+    // Seperti checkSpawnWalkability, tapi tiap spawn diperiksa sendiri dan spawn yang tidak ada dilewati.
+    private void collectSpawnTileErrors(List<String> errors, GameMap map) {
+        if (map.getPlayerSpawn() != null) {
+            collect(errors, () -> checkSpawnTile(map, map.getPlayerSpawn(), "Spawn player"));
+        }
+        for (Position p : map.getEnemySpawns()) {
+            collect(errors, () -> checkSpawnTile(map, p, "Spawn enemy"));
+        }
+        if (map.getBossSpawn() != null) {
+            collect(errors, () -> checkSpawnTile(map, map.getBossSpawn(), "Spawn boss"));
+        }
+        if (map.getExit() != null) {
+            collect(errors, () -> checkSpawnTile(map, map.getExit(), "Exit"));
+        }
+    }
+
+    // Jalur ke area boss dan ke exit dilaporkan terpisah. Keduanya butuh spawn player.
+    private void collectPathErrors(List<String> errors, GameMap map) {
+        if (map.getPlayerSpawn() == null) {
+            return;
+        }
+        if (!canReachBossArena(map)) {
+            errors.add(noBossArenaPathMessage(map));
+        }
+        if (map.getExit() != null && !canReachExit(map)) {
+            errors.add(noExitPathMessage(map));
+        }
+    }
+
+    private String noBossArenaPathMessage(GameMap map) {
+        return "Tidak ada jalur dari spawn player " + map.getPlayerSpawn()
+                + " ke area pertarungan boss " + Leviathan.ARENA_MIN + " sampai " + Leviathan.ARENA_MAX + ".";
+    }
+
+    private String noExitPathMessage(GameMap map) {
+        return "Tidak ada jalur dari spawn player " + map.getPlayerSpawn() + " ke exit " + map.getExit() + ".";
     }
 
     /**
@@ -204,7 +292,7 @@ public class MapValidator {
         // Set.add mengembalikan false kalau posisi itu sudah pernah dimasukkan, artinya bertumpuk.
         Set<Position> seen = new HashSet<>();
         for (Position p : spawns) {
-            if (!seen.add(p)) {
+            if (p != null && !seen.add(p)) {
                 throw new InvalidMapException("Ada lebih dari satu spawn atau exit di posisi " + p + ".");
             }
         }
