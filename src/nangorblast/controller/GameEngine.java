@@ -1,11 +1,17 @@
 package nangorblast.controller;
 
+import java.util.List;
+
 import nangorblast.core.Game;
 import nangorblast.core.GameLogger;
 import nangorblast.core.GameState;
+import nangorblast.core.Position;
+import nangorblast.entity.Player;
 import nangorblast.input.InputCommand;
 import nangorblast.input.InputHandler;
 import nangorblast.input.PlayerAction;
+import nangorblast.input.RepeatableInput;
+import nangorblast.input.SwingInputHandler;
 import nangorblast.view.GameView;
 
 /**
@@ -20,6 +26,10 @@ public class GameEngine {
     public static final String RENDER_THREAD_NAME = "render-loop";
     // Jeda tidur setiap loop dalam milidetik (sekitar 20 siklus per detik).
     public static final long LOOP_INTERVAL_MILLIS = 50;
+    // Jeda render-loop sekitar 40 FPS agar perpindahan posisi player segera terlihat di layar.
+    public static final long RENDER_INTERVAL_MILLIS = 25;
+    // Jeda khusus input-loop, lebih pendek supaya tombol terasa responsif.
+    public static final long INPUT_INTERVAL_MILLIS = 10;
     public static final double NANOS_PER_SECOND = 1_000_000_000.0;
 
     private final Game game;
@@ -30,6 +40,8 @@ public class GameEngine {
     private boolean running;
     // Menu pause cukup ditampilkan sekali per pause. Direset saat permainan berjalan lagi. Diakses di dalam lock.
     private boolean pauseMenuShown;
+    // Tombol M ditekan saat main dan belum diambil GameController (B06). Diakses di dalam lock.
+    private boolean muteRequested;
     private Thread inputLoop;
     private Thread enemyLoop;
     private Thread bombMapLoop;
@@ -41,6 +53,7 @@ public class GameEngine {
         this.input = input;
         this.running = false;
         this.pauseMenuShown = false;
+        this.muteRequested = false;
     }
 
     /**
@@ -173,11 +186,23 @@ public class GameEngine {
     }
 
     /**
+     * Mengembalikan true kalau tombol M ditekan sejak pemanggilan sebelumnya, lalu mereset permintaannya.
+     * Engine tidak mengenal audio. GameController yang mengambil permintaan ini dan mematikan suara (B06).
+     */
+    public boolean takeMuteRequest() {
+        synchronized (lock) {
+            boolean requested = muteRequested;
+            muteRequested = false;
+            return requested;
+        }
+    }
+
+    /**
      * Tidur satu siklus di luar lock. Mengembalikan false kalau thread di-interrupt, yang artinya loop harus berakhir.
      */
-    private boolean sleepOneTick() {
+    private boolean sleepOneTick(long intervalMillis) {
         try {
-            Thread.sleep(LOOP_INTERVAL_MILLIS);
+            Thread.sleep(intervalMillis);
             return true;
         } catch (InterruptedException e) {
             // Interrupt dari stop() adalah sinyal berhenti (materi 13-2), jadi loop diakhiri.
@@ -201,7 +226,7 @@ public class GameEngine {
      * - Baca input.nextAction() di luar lock, karena membaca tombol bisa menunggu.
      * - PAUSE memanggil pause() milik engine (F09). NONE tidak diteruskan. Aksi lain dijalankan lewat
      *   game.handleCommand(cmd) di dalam synchronized (lock).
-     * - Thread.sleep(LOOP_INTERVAL_MILLIS) di luar lock. InterruptedException berarti loop berakhir.
+     * - Thread.sleep(INPUT_INTERVAL_MILLIS) di luar lock. InterruptedException berarti loop berakhir.
      * Kondisi gagal:
      * - nextAction() mengembalikan null: tidak ada yang dijalankan di siklus itu.
      * - Semua tombol yang sudah tersedia diproses dalam satu siklus, supaya tombol yang ditahan tidak menumpuk.
@@ -213,13 +238,28 @@ public class GameEngine {
 
         @Override
         public void run() {
-            while (!Thread.currentThread().isInterrupted()) {
-                if (isPlaying()) {
-                    processPendingInput();
+            try {
+                while (!Thread.currentThread().isInterrupted()) {
+                    boolean playing = isPlaying();
+                    setRepeat(playing);
+                    if (playing) {
+                        processPendingInput();
+                    }
+                    if (!sleepOneTick(INPUT_INTERVAL_MILLIS)) {
+                        return;
+                    }
                 }
-                if (!sleepOneTick()) {
-                    return;
-                }
+            } finally {
+                setRepeat(false);
+            }
+        }
+
+        /**
+         * Menyalakan pengulangan tombol yang ditahan hanya saat PLAYING, dan hanya kalau input mendukungnya (GUI).
+         */
+        private void setRepeat(boolean enabled) {
+            if (input instanceof RepeatableInput) {
+                ((RepeatableInput) input).setRepeatEnabled(enabled);
             }
         }
 
@@ -238,8 +278,8 @@ public class GameEngine {
 
         /**
          * Menjalankan satu perintah. Mengembalikan true kalau gameState masih PLAYING sesudahnya.
-         * PAUSE adalah bagian alur game (F09), jadi ditangani engine sendiri. NONE (tombol tidak dikenal)
-         * diabaikan. Aksi lain diteruskan ke game.handleCommand.
+         * PAUSE adalah bagian alur game (F09), jadi ditangani engine sendiri. TOGGLE_MUTE hanya dicatat
+         * untuk GameController (B06). NONE (tombol tidak dikenal) diabaikan. Aksi lain diteruskan ke game.handleCommand.
          */
         private boolean executeCommand(InputCommand cmd) {
             PlayerAction action = cmd.getAction();
@@ -250,10 +290,40 @@ public class GameEngine {
             if (action == PlayerAction.NONE) {
                 return true;
             }
+            boolean moveAction = isMoveAction(action);
+            boolean moved = false;
+            boolean stillPlaying;
             synchronized (lock) {
+                if (action == PlayerAction.TOGGLE_MUTE) {
+                    muteRequested = !muteRequested;
+                    return game.getGameState() == GameState.PLAYING;
+                }
+                Position before = moveAction ? getPlayerPosition(cmd.getPlayerIndex()) : null;
                 game.handleCommand(cmd);
-                return game.getGameState() == GameState.PLAYING;
+                if (before != null) {
+                    Position after = getPlayerPosition(cmd.getPlayerIndex());
+                    moved = after != null && !before.equals(after);
+                }
+                stillPlaying = game.getGameState() == GameState.PLAYING;
             }
+            if (moveAction && moved && input instanceof SwingInputHandler) {
+                ((SwingInputHandler) input).notifyMoveExecuted(cmd.getPlayerIndex(), action, true);
+            }
+            return stillPlaying;
+        }
+
+        private boolean isMoveAction(PlayerAction action) {
+            return action == PlayerAction.MOVE_UP || action == PlayerAction.MOVE_DOWN
+                    || action == PlayerAction.MOVE_LEFT || action == PlayerAction.MOVE_RIGHT;
+        }
+
+        private Position getPlayerPosition(int playerIndex) {
+            List<Player> players = game.getPlayers();
+            if (players == null || playerIndex < 0 || playerIndex >= players.size()) {
+                return null;
+            }
+            Player player = players.get(playerIndex);
+            return player != null ? player.getPosition() : null;
         }
     }
 
@@ -282,7 +352,7 @@ public class GameEngine {
         public void run() {
             long last = System.nanoTime();
             while (!Thread.currentThread().isInterrupted()) {
-                if (!sleepOneTick()) {
+                if (!sleepOneTick(LOOP_INTERVAL_MILLIS)) {
                     return;
                 }
                 long now = System.nanoTime();
@@ -315,7 +385,7 @@ public class GameEngine {
         public void run() {
             long last = System.nanoTime();
             while (!Thread.currentThread().isInterrupted()) {
-                if (!sleepOneTick()) {
+                if (!sleepOneTick(LOOP_INTERVAL_MILLIS)) {
                     return;
                 }
                 long now = System.nanoTime();
@@ -369,7 +439,7 @@ public class GameEngine {
                 if (showPauseMenu) {
                     view.showPauseMenu();
                 }
-                if (!sleepOneTick()) {
+                if (!sleepOneTick(RENDER_INTERVAL_MILLIS)) {
                     return;
                 }
             }

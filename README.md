@@ -1,58 +1,61 @@
 # Nangor Blast
 
-Tugas Besar IF2010 Pemrograman Berorientasi Objek 2026, Kelompok K2-N.
+Tugas Besar IF2010 Pemrograman Berorientasi Objek 2026, Kelompok **K2-N**.
 
-Nangor Blast adalah game bergaya Bomberman berbasis CLI yang ditulis dalam Java. Kamu mengendalikan Deeper di map **Blue Resort**, kawasan pantai seluas 14 × 10 tile dengan Water Tile yang memperlambat langkah, serta Switch yang membuka dan menutup Gate. Kalahkan 5 Normal Enemy dan boss **Leviathan**, lalu capai pintu keluar sebelum timer 300 detik habis.
+Nangor Blast adalah game bergaya Bomberman berbasis CLI dan GUI (Java Swing) yang ditulis dalam Java. Pemain mengendalikan Deeper di map **Blue Resort** (14 × 10 tile) yang dilengkapi Water Tile (memperlambat langkah 50%) serta Switch yang membuka dan menutup seluruh Gate. Untuk menang, pemain harus mengalahkan **5 Normal Enemy** dan boss **Leviathan**, lalu mencapai pintu keluar (`X`) sebelum timer 300 detik habis.
 
-Selama bermain, kamu bisa memasang tiga jenis bomb (Normal, Pumped, Remote) dan mengambil power-up dari block yang hancur.
+Selama bermain, pemain dapat memilih dan memasang tiga jenis bomb (Normal, Pumped, Remote), menendang bomb, serta mengumpulkan lima jenis power-up dari block yang hancur.
 
 ## Kebutuhan
 
-- **JDK 17 atau lebih baru.** Kode dikompilasi dengan `--release 17`.
+- **JDK 17 atau lebih baru.** Kode dikompilasi dengan `--release 17 -encoding UTF-8`.
 - **make.** Di Linux dan macOS biasanya sudah tersedia. Di Windows, install sekali lewat:
 
   ```
   winget install ezwinports.make
   ```
 
-  Kalau setelah itu `make` belum dikenali, tambahkan folder `bin` milik paket tersebut ke PATH user (lokasinya di `%LOCALAPPDATA%\Microsoft\WinGet\Packages\ezwinports.make_...\bin`), lalu buka terminal baru.
-- **JLine 3** untuk membaca tombol tanpa Enter. Jar-nya sudah ada di `lib/`, jadi tidak perlu install apa pun.
+  Jika setelah instalasi `make` belum dikenali, tambahkan folder `bin` milik paket tersebut ke PATH user (`%LOCALAPPDATA%\Microsoft\WinGet\Packages\ezwinports.make_...\bin`), lalu buka terminal baru.
+- **JLine 3** untuk membaca input keyboard tanpa Enter di mode CLI. Seluruh `.jar` sudah tersedia di `lib/`, sehingga tidak perlu instalasi tambahan.
 
 ## Cara Compile dan Run
 
-Jalankan dari root repo:
+Jalankan perintah berikut dari root repository:
 
 ```
-make build   # compile semua source ke bin/
-make run     # build, lalu jalankan game di terminal
-make clean   # hapus folder bin/
+make build    # compile semua source ke bin/
+make run      # build, lalu jalankan game di terminal (mode CLI)
+make run-gui  # build, lalu jalankan game dengan tampilan Java Swing (mode GUI)
+make clean    # hapus folder bin/
 ```
 
-Makefile menangani pemisah classpath Windows (`;`) dan Linux/macOS (`:`), jadi perintahnya sama di semua OS. Log game ditulis ke `logs/game.log`, bukan ke layar, supaya tampilan map tetap rapi.
-
-Untuk mode GUI (B01), pakai `make run-gui`. Mode GUI masih dalam pengerjaan.
+Makefile menangani pemisah classpath Windows (`;`) dan Linux/macOS (`:`) secara otomatis. Log permainan ditulis ke `logs/game.log` agar tampilan CLI tidak terganggu.
 
 ## Kontrol
 
-Tombol dibaca langsung tanpa Enter. Huruf besar dan kecil sama saja.
+Input dibaca langsung tanpa Enter (huruf besar dan kecil sama saja).
 
 | Konteks | Tombol |
 |---|---|
-| Menu utama | `1` Start Game, `2` Start Co-op, `3` Map Maker, `4` How to Play, `0` Exit |
+| Menu utama | `1` Start Game, `2` Start Co-op, `3` Map Maker, `4` How to Play, `5` Leaderboard, `6` Achievements, `0` Exit (`W`/`S` atau Panah + `Enter` juga didukung di GUI) |
+| Konfirmasi keluar | `1` / `A` / `Esc` Batal, `2` / `D` + `Enter` Keluar |
+| Pilih map | `W`/`S` atau angka `0`–`9`, `Enter` main, `Esc` kembali |
+| Leaderboard | `A`/`D` atau Panah Kiri/Kanan ganti map, `Esc`/`Enter` kembali |
 | Saat main | `Esc` atau `X` untuk pause |
-| Saat pause | `1` lanjut, `2` restart, `3` kembali ke menu |
+| Saat pause | `1` lanjut, `2` restart, `3` kembali ke menu (`Esc` untuk lanjut) |
 | Setelah WIN atau LOSE | `1` main lagi, `2` kembali ke menu |
+| Audio | `M` untuk mute / unmute (di menu maupun saat bermain) |
 
-| Aksi | Player 1 | Player 2 (co-op) |
+| Aksi | Player 1 | Player 2 (Co-op) |
 |---|---|---|
-| Gerak | `W` `A` `S` `D` | `I` `J` `K` `L` |
+| Gerak & tendang bomb | `W` `A` `S` `D` | `I` `J` `K` `L` |
 | Pasang bomb | `B` | `N` |
 | Pilih Normal Bomb | `R` | `U` |
 | Pilih Pumped Bomb | `E` | `O` |
 | Pilih Remote Bomb | `T` | `Y` |
 | Ledakkan Remote Bomb | `Q` | `P` |
 
-Tekan `Ctrl+C` kapan saja untuk keluar. Terminal dikembalikan ke kondisi normal sebelum program berhenti.
+Tekan `Ctrl+C` kapan saja di mode CLI untuk keluar dengan aman.
 
 ## Pembagian Tugas
 
@@ -60,34 +63,37 @@ Tekan `Ctrl+C` kapan saja untuk keluar. Terminal dikembalikan ke kondisi normal 
 |---|---|---|
 | Murtaza Ahsan | 18225004 | F00 Inisialisasi, F01 Player, F02 Bomb, B02 Bomb Kick, B04 Local Multiplayer |
 | Rafi Febrian | 18225034 | F03 Explosion, F04 Block, B01 GUI (bersama Rafa), B03 Map Maker |
-| Rashid May | 18222014 | F05 Enemy, F06 Power-Up |
-| Rafa Muhammad Nazfi | 18225044 | F07 Map, F08 Score, F09 Game Flow, B01 GUI (bersama Rafeb) |
+| Rashid May | 18222014 | F05 Enemy (Normal Enemy & Leviathan), F06 Power-Up |
+| Rafa Muhammad Nazfi | 18225044 | F07 Map, F08 Score, F09 Game Flow, B01 GUI (bersama Rafi), B06 Soundtrack & SFX, B07 Achievement & Leaderboard, B08 Easter Egg |
 
-B05 Design Pattern dikerjakan bersama.
+**B05 Design Pattern** (Singleton, Factory, Strategy, State, Event Notification) dirancang dan diterapkan bersama.
 
-## Fitur
+## Daftar Fitur dan Status
 
 ### Fitur Wajib
 
-| Fitur | Isi |
-|---|---|
-| F00 Inisialisasi Permainan | Memuat dan memvalidasi map, membuat player, enemy, boss, dan block dari map, serta restart ke kondisi awal. |
-| F01 Player | Gerak real-time, 3 nyawa (maksimal 5), respawn dengan invulnerable 1,5 detik. |
-| F02 Bomb | Normal Bomb, Pumped Bomb, dan Remote Bomb dengan fuse, jangkauan, dan damage ke boss yang berbeda. |
-| F03 Explosion | Ledakan 4 arah selama 0,5 detik, termasuk chain ke bomb lain. |
-| F04 Block | Indestructible, Destructible (bisa menjatuhkan power-up), dan Reinforced Block. |
-| F05 Enemy | 5 Normal Enemy (Patrol dan Chase) serta boss Leviathan dengan 4 pola serangan dan 2 fase. |
-| F06 Power-Up | Bomb Up, Fire Up, Speed Up, Remote Detonator, dan Heart. |
-| F07 Map | Map Blue Resort dengan Water Tile, Switch, dan Gate, plus pencarian jalur BFS. |
-| F08 Score | Poin dari musuh yang dikalahkan, ditambah bonus sisa nyawa dan sisa timer saat menang. |
-| F09 Game Flow | Menu utama, How to Play, pause, timer, HUD, serta layar WIN dan LOSE. |
+| Kode | Fitur | Deskripsi | Status |
+|---|---|---|---|
+| F00 | Inisialisasi Permainan | Memuat & memvalidasi map 14×10, inisialisasi seluruh entity, dan restart ke kondisi awal. | Selesai |
+| F01 | Player | Gerak real-time 4 arah, 3 nyawa awal (maks. 5), respawn dengan invulnerable 1,5 detik. | Selesai |
+| F02 | Bomb | Normal Bomb (`o`), Pumped Bomb (`O`), dan Remote Bomb (`@`) dengan visual berbeda, fuse/range/damage berbeda, dan *chain reaction*. | Selesai |
+| F03 | Explosion | Ledakan 4 arah selama 0,5 detik yang berinteraksi dengan player, musuh, block, dan bomb lain. | Selesai |
+| F04 | Block | Indestructible (`#`), Destructible (`D`, peluang 30% atau hidden power-up), dan Reinforced (`R`, hanya hancur oleh Pumped Bomb). | Selesai |
+| F05 | Enemy & Boss | 5 Normal Enemy (Patrol & Chase jarak deteksi 3) serta Boss Leviathan (8 HP, 2 fase, 4 pola serangan, *vulnerable* 4 detik awal cooldown setelah Tail Splash & Tsunami). | Selesai |
+| F06 | Power-Up | Bomb Up (`+`), Fire Up (`f`), Speed Up (`s`), Remote Detonator (`r`, min. 1 terjamin di map), dan Heart (`h`). | Selesai |
+| F07 | Map (Blue Resort) | Water Tile (`W`, speed 50%), Switch (`S`, toggle semua Gate), Gate (`G`/`g`, *delayed close* saat ditempati), dan BFS bersama. | Selesai |
+| F08 | Score | Poin musuh (+100 Normal Enemy, +500 Leviathan) dan bonus WIN (+100/sisa nyawa, +10/detik sisa timer) berbasis Event Notification. | Selesai |
+| F09 | Game Flow | Menu utama, How to Play, pause, timer 300 detik, HUD, 4 thread tersinkronisasi, serta layar WIN dan LOSE. | Selesai |
 
-### Bonus
+### Fitur Bonus
 
-| Bonus | Isi |
-|---|---|
-| B01 GUI | Tampilan dan input lewat Java Swing (`make run-gui`). |
-| B02 Bomb Kick | Player bisa menendang bomb sampai bomb membentur sesuatu. |
-| B03 Map Maker | Editor map di CLI yang menyimpan map ke `config/custom/`. |
-| B04 Local Multiplayer | Mode co-op 2 player di satu keyboard. |
-| B05 Design Pattern | Singleton, Factory, Strategy, State, dan Event Notification. |
+| Kode | Bonus | Deskripsi | Status |
+|---|---|---|---|
+| B01 | GUI | Tampilan pixel-art Java Swing (`make run-gui`) dengan animasi, efek layar, transisi, HUD, Map Selector, dan Map Maker GUI (arsitektur MVC). | Selesai |
+| B02 | Bomb Kick | Player dapat menendang bomb aktif ke arah gerak hingga membentur rintangan. | Selesai |
+| B03 | Map Maker | Editor map (CLI & GUI) dengan validasi penuh, hidden power-up, dan penyimpanan ke `config/custom/`. | Selesai |
+| B04 | Local Multiplayer | Mode Co-op 2 player pada satu keyboard dengan nyawa, kontrol, dan power-up terpisah serta score dan timer bersama. | Selesai |
+| B05 | Design Pattern | 5 Design Pattern: Singleton (`GameLogger`), Factory (`BombFactory`), Strategy (`AttackPattern`), State (`GameState`, `BossAttackState`, `EnemyState`, `GateState`), dan Event Notification (`GameEventBus`). | Selesai |
+| B06 | Soundtrack & SFX | BGM dinamis berbasis MIDI (menu, eksplorasi, Map Maker, boss, fase 2, timer < 60 dtk) serta SFX retro latensi rendah dan tombol mute (`M`). | Selesai |
+| B07 | Achievement, Ranking & Leaderboard | 7 Achievement dengan toast notifikasi, sistem Ranking (S/A/B/C), dan Top 5 Leaderboard per map di `config/highscore.txt`. | Selesai |
+| B08 | Easter Egg | Konami Code (palet Retro Game Boy), Explosion Mode, teks momen spesial, dan layar kredit. | Selesai |

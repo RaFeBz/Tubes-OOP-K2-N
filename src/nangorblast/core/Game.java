@@ -223,7 +223,8 @@ public class Game {
      * Aturan (F01, F07, kontrak no. 14):
      * - Player hanya boleh melangkah kalau player.getMoveCooldown() <= 0.
      * - Player tidak bisa menembus block, enemy, bomb aktif, Gate CLOSED, atau batas map.
-     *   Tile tujuan dicek dengan isWalkableForPlayer.
+     *   Tile tujuan dicek dengan isWalkableForPlayer, kecuali bomb yang ditendang.
+     * - Kalau tile tujuan berisi bomb, player menendangnya ke arah gerak sampai tile berikutnya terhalang.
      * - Player boleh keluar dari tile bomb yang baru dipasangnya, tapi tidak boleh masuk lagi ke tile bomb aktif.
      * - Arah hadap player tetap berubah ke d walaupun langkahnya ditolak.
      * - Setelah melangkah, moveCooldown = 1.0 / kecepatan efektif. Kecepatan efektif = speed player,
@@ -253,7 +254,12 @@ public class Game {
             return;
         }
         Position target = player.getPosition().move(d);
-        if (!isWalkableForPlayer(target)) {
+        Bomb bomb = getBombAt(target);
+        if (bomb != null) {
+            if (!kickBomb(bomb, d)) {
+                return;
+            }
+        } else if (!isWalkableForPlayer(target)) {
             return;
         }
         player.move(d);
@@ -275,6 +281,45 @@ public class Game {
             powerUp.deactivate();
             eventBus.publish(new GameEvent(GameEventType.POWERUP_TAKEN, powerUp, target));
         }
+    }
+
+    /**
+     * Menendang bomb sampai sebelum tile pertama yang terhalang.
+     * Bomb tidak bergerak jika tile tepat di depannya tidak bisa dimasuki.
+     */
+    private boolean kickBomb(Bomb bomb, Direction direction) {
+        Position destination = bomb.getPosition().move(direction);
+        if (isBombKickBlocked(destination)) {
+            return false;
+        }
+
+        while (true) {
+            Position next = destination.move(direction);
+            if (isBombKickBlocked(next)) {
+                break;
+            }
+            destination = next;
+        }
+        bomb.setPosition(destination);
+        return true;
+    }
+
+    /**
+     * Memeriksa penghalang yang menghentikan bomb saat ditendang, termasuk semua player hidup.
+     */
+    private boolean isBombKickBlocked(Position position) {
+        if (!currentMap.isWalkable(position)
+                || getBlockAt(position) != null
+                || getBombAt(position) != null
+                || getEnemyAt(position) != null) {
+            return true;
+        }
+        for (Player player : players) {
+            if (player.isAlive() && player.getPosition().equals(position)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
