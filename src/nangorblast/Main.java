@@ -72,6 +72,8 @@ public class Main {
                 GameController controller = new GameController(view, input, audio);
                 // Menu 3 (Map Maker, B03) memakai CliView sebagai tampilan dan pembaca input teksnya.
                 controller.setMapMakerView(view);
+                // Start Game dan Co-op (menu 1 dan 2) bisa memilih map custom buatan Map Maker.
+                controller.setMapSelectionView(view);
                 controller.showMenu();
             } else {
                 view.showError(UNKNOWN_ARGUMENT + args[0]);

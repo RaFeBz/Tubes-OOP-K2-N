@@ -4,6 +4,7 @@ import nangorblast.core.Position;
 import nangorblast.exception.InvalidMapException;
 import nangorblast.map.MapLoader;
 import nangorblast.map.MapValidator;
+import nangorblast.mapmaker.MapCatalog;
 import nangorblast.mapmaker.MapEditor;
 import nangorblast.powerup.PowerUpType;
 import nangorblast.view.MapMakerView;
@@ -72,7 +73,8 @@ public class MapMakerController {
             } catch (IllegalArgumentException e) {
                 message = ERROR_PREFIX + e.getMessage();
             } catch (InvalidMapException e) {
-                message = ERROR_PREFIX + "Map belum bisa disimpan: " + e.getMessage();
+                // Pesannya sudah memuat semua masalah, satu baris per masalah (lihat MapEditor.save).
+                message = ERROR_PREFIX + e.getMessage();
             }
         }
     }
@@ -133,7 +135,7 @@ public class MapMakerController {
             name = view.readLine("Nama map: ");
         }
         editor.save(name);
-        lastSuccess = SUCCESS_PREFIX + "Map tersimpan di " + MapEditor.CUSTOM_MAP_DIR + "/" + name.trim() + ".txt";
+        lastSuccess = SUCCESS_PREFIX + "Map tersimpan di " + MapCatalog.pathOf(name.trim());
     }
 
     private Position parsePosition(String xText, String yText) {

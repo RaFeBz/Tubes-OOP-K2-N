@@ -19,6 +19,7 @@ import nangorblast.map.MapLoader;
 import nangorblast.map.MapValidator;
 import nangorblast.view.GameView;
 import nangorblast.view.MapMakerView;
+import nangorblast.view.MapSelectionView;
 
 /**
  * Controller di MVC: mengatur alur menu utama, How to Play, mulai game, menu pause, dan layar hasil (F09).
@@ -43,6 +44,8 @@ public class GameController {
     private final AudioManager audio;
     // Tampilan Map Maker (B03). null berarti Map Maker belum tersedia, lihat setMapMakerView.
     private MapMakerView mapMakerView;
+    // Tampilan pemilihan map (B03). null berarti selalu memakai DEFAULT_MAP_PATH, lihat setMapSelectionView.
+    private MapSelectionView mapSelectionView;
     private final AchievementTracker achievements;
     private final Leaderboard leaderboard;
     // Engine sesi yang sedang berjalan, atau null kalau sedang di menu.
@@ -67,6 +70,7 @@ public class GameController {
         }
         this.engine = null;
         this.mapMakerView = null;
+        this.mapSelectionView = null;
     }
 
     /**
@@ -75,6 +79,14 @@ public class GameController {
      */
     public void setMapMakerView(MapMakerView mapMakerView) {
         this.mapMakerView = mapMakerView;
+    }
+
+    /**
+     * Mendaftarkan tampilan pemilihan map (B03), misalnya CliView yang juga mengimplementasikan MapSelectionView.
+     * Selama belum didaftarkan (atau null), Start Game dan Co-op selalu memakai DEFAULT_MAP_PATH.
+     */
+    public void setMapSelectionView(MapSelectionView mapSelectionView) {
+        this.mapSelectionView = mapSelectionView;
     }
 
     /**
@@ -112,36 +124,51 @@ public class GameController {
             PlayerAction choice = waitForAction();
             switch (choice) {
                 case MENU_1:
-                    audio.playGameStart();
-                    startGame(DEFAULT_MAP_PATH, Game.SINGLE_PLAYER_COUNT);
+                    startChosenMap(Game.SINGLE_PLAYER_COUNT);
                     return false;
                 case MENU_2:
                     // Co-op lokal 2 player di satu keyboard (B04): P1 WASD, P2 IJKL.
-                    audio.playGameStart();
-                    startGame(DEFAULT_MAP_PATH, Game.CO_OP_PLAYER_COUNT);
+                    startChosenMap(Game.CO_OP_PLAYER_COUNT);
                     return false;
                 case MENU_3:
                     if (mapMakerView == null) {
-                        audio.playMenuError();
                         view.showError(FEATURE_NOT_AVAILABLE);
                         break;
                     }
-                    audio.playMenuSelect();
                     runMapMaker();
                     return false;
                 case MENU_4:
-                    audio.playMenuSelect();
                     showHowToPlay();
                     return false;
                 case MENU_0:
-                    audio.playMenuSelect();
                     return true;
                 default:
-                    audio.playMenuError();
                     view.showError(INVALID_CHOICE);
                     break;
             }
         }
+    }
+
+    /**
+     * Memilih map (B03), lalu menjalankan game dengan playerCount player. Kalau pemain membatalkan pilihan,
+     * tidak ada game yang dimulai dan menu utama tampil lagi.
+     */
+    private void startChosenMap(int playerCount) throws InterruptedException {
+        String mapPath = chooseMapPath();
+        if (mapPath != null) {
+            startGame(mapPath, playerCount);
+        }
+    }
+
+    /**
+     * Path map yang akan dimainkan. Tanpa tampilan pemilihan map, atau tanpa map custom, hasilnya
+     * DEFAULT_MAP_PATH. Mengembalikan null kalau pemain memilih kembali ke menu.
+     */
+    private String chooseMapPath() throws InterruptedException {
+        if (mapSelectionView == null) {
+            return DEFAULT_MAP_PATH;
+        }
+        return new MapSelector(mapSelectionView, DEFAULT_MAP_PATH).select();
     }
 
     /**
@@ -158,7 +185,6 @@ public class GameController {
         view.setUnlockedAchievements(achievements.getAllUnlockedAchievements());
         view.showHowToPlay();
         waitForAction();
-        audio.playMenuSelect();
     }
 
     /**
@@ -264,27 +290,22 @@ public class GameController {
         }
         drainAchievementToasts();
         audio.pause();
-        audio.playPauseToggle(true);
         while (true) {
             PlayerAction choice = waitForAction();
             switch (choice) {
                 case MENU_1:
-                    audio.playPauseToggle(false);
                     engine.resume();
                     audio.resume();
                     return false;
                 case MENU_2:
-                    audio.playGameStart();
                     engine.restart();
                     achievements.resetRound(engine.getGame());
                     audio.startSession();
                     return false;
                 case MENU_3:
-                    audio.playMenuSelect();
                     returnToMenu();
                     return true;
                 default:
-                    audio.playMenuError();
                     view.showError(INVALID_CHOICE);
                     break;
             }
@@ -328,13 +349,10 @@ public class GameController {
             PlayerAction choice = waitForAction();
             switch (choice) {
                 case MENU_1:
-                    audio.playGameStart();
                     return true;
                 case MENU_2:
-                    audio.playMenuSelect();
                     return false;
                 default:
-                    audio.playMenuError();
                     view.showError(INVALID_CHOICE);
                     break;
             }
@@ -347,7 +365,6 @@ public class GameController {
     private void drainAchievementToasts() {
         Achievement unlocked = achievements.pollToast();
         while (unlocked != null) {
-            audio.playAchievementUnlock();
             view.showAchievementToast(unlocked);
             unlocked = achievements.pollToast();
         }
@@ -370,26 +387,21 @@ public class GameController {
             switch (action) {
                 case MOVE_UP:
                     letters[cursor] = shiftLetter(letters[cursor], 1);
-                    audio.playMenuSelect();
                     view.showNameInput(score, remainingSeconds, letters, cursor);
                     break;
                 case MOVE_DOWN:
                     letters[cursor] = shiftLetter(letters[cursor], -1);
-                    audio.playMenuSelect();
                     view.showNameInput(score, remainingSeconds, letters, cursor);
                     break;
                 case MOVE_LEFT:
                     cursor = (cursor + HighScoreEntry.NAME_LENGTH - 1) % HighScoreEntry.NAME_LENGTH;
-                    audio.playMenuSelect();
                     view.showNameInput(score, remainingSeconds, letters, cursor);
                     break;
                 case MOVE_RIGHT:
                     cursor = (cursor + 1) % HighScoreEntry.NAME_LENGTH;
-                    audio.playMenuSelect();
                     view.showNameInput(score, remainingSeconds, letters, cursor);
                     break;
                 case PLACE_BOMB:
-                    audio.playNameConfirm();
                     confirmed = true;
                     break;
                 default:
