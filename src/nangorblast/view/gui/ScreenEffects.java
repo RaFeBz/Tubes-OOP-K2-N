@@ -29,11 +29,13 @@ public class ScreenEffects {
     public static final int NANI_SHAKE_PIXELS = 5;
     public static final double NANI_SHAKE_SECONDS = 0.28;
 
-    // Kilatan layar (damage, banner EXPLOSION, dan punchline NANI?!).
+    // Kilatan layar (damage, banner EXPLOSION, Tsunami, dan punchline NANI?!).
     public static final double FLASH_SECONDS = 0.25;
     public static final int FLASH_MAX_ALPHA = 110;
     public static final double EXPLOSION_FLASH_SECONDS = 0.30;
     public static final int EXPLOSION_FLASH_ALPHA = 78;
+    public static final double TSUNAMI_FLASH_SECONDS = 0.28;
+    public static final int TSUNAMI_FLASH_ALPHA = 82;
     public static final double NANI_FLASH_SECONDS = 0.24;
     public static final int NANI_FLASH_ALPHA = 125;
 
@@ -290,6 +292,14 @@ public class ScreenEffects {
         flashMaxAlpha = maxAlpha;
         flashDuration = seconds;
         flashLeft = seconds;
+    }
+
+    /**
+     * Kilatan cyan tipis dan goyangan layar kuat saat ombak Tsunami Leviathan mulai menerjang.
+     */
+    public void triggerTsunamiImpact() {
+        flash(Palette.TSUNAMI_FLASH, TSUNAMI_FLASH_ALPHA, TSUNAMI_FLASH_SECONDS);
+        shake(BIG_SHAKE_PIXELS, BIG_SHAKE_SECONDS);
     }
 
     /**

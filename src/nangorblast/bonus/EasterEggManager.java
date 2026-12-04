@@ -3,7 +3,6 @@ package nangorblast.bonus;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Queue;
-import java.util.Random;
 
 import nangorblast.bomb.Explosion;
 import nangorblast.bomb.PumpedBomb;
@@ -23,7 +22,7 @@ import nangorblast.input.PlayerAction;
 /**
  * Mengelola seluruh fitur Easter Egg (B08, BONUS_DESIGN bagian 6):
  * deteksi kode rahasia di menu utama (Konami Code untuk mode retro, dan mode EXPLOSION),
- * 10 tips acak, teks spesial momen permainan, kalimat penutup layar hasil, serta daftar kredit tim.
+ * teks spesial momen permainan, kalimat penutup layar hasil, serta daftar kredit tim.
  */
 public class EasterEggManager implements GameEventListener {
 
@@ -51,19 +50,6 @@ public class EasterEggManager implements GameEventListener {
         "Rafi Febrian (18225034)",
         "Rashid May (18222014)",
         "Rafa Muhammad Nazfi (18225044)"
-    };
-
-    private static final String[] TIPS = {
-        "Leviathan cuma bisa dilukai habis Tail Splash atau Tsunami. Sabar, kayak nunggu One Piece tamat.",
-        "Air bikin jalan setengah kecepatan. Bukan salah koneksi.",
-        "Ada mantra rahasia di menu. Petunjuk: penyihir yang cuma bisa satu jurus.",
-        "Remote Detonator ada di salah satu peti dekat pintu keluar.",
-        "Injak kerang buat buka gerbang bambu. Injak lagi buat nutup.",
-        "Kerja keras ngalahin bakat. Tapi bom yang tepat waktu ngalahin dua-duanya.",
-        "Jangan diam di atas bom sendiri. Itu bukan strategi, itu takdir.",
-        "Gotta bomb 'em all!",
-        "Kode lama dari era konsol 8-bit masih berlaku di sini. Atas, atas, bawah, bawah...",
-        "Nangor lagi hujan? Leviathan sih seneng."
     };
 
     // Konami Code versi WASD: W W S S A D A D B E (10 command P1).
@@ -127,13 +113,11 @@ public class EasterEggManager implements GameEventListener {
     }
 
     private final Object lock;
-    private final Random random;
     private final LinkedList<InputCommand> menuHistory;
     private final Queue<BannerRequest> bannerQueue;
 
     private boolean retroMode;
     private boolean explosionMode;
-    private int lastTipIndex;
 
     private Game game;
     private boolean bossArenaEntered;
@@ -142,12 +126,10 @@ public class EasterEggManager implements GameEventListener {
 
     public EasterEggManager() {
         this.lock = new Object();
-        this.random = new Random();
         this.menuHistory = new LinkedList<>();
         this.bannerQueue = new LinkedList<>();
         this.retroMode = false;
         this.explosionMode = false;
-        this.lastTipIndex = -1;
         this.game = null;
         this.bossArenaEntered = false;
         this.bossPhaseTwoShown = false;
@@ -159,18 +141,6 @@ public class EasterEggManager implements GameEventListener {
      */
     public static String[] getCreditMembers() {
         return CREDIT_MEMBERS.clone();
-    }
-
-    /**
-     * Memilih satu tips acak dari 10 daftar tips (bagian 6.4), menghindari pengulangan langsung.
-     */
-    public String pickRandomTip() {
-        int index = random.nextInt(TIPS.length);
-        if (index == lastTipIndex && TIPS.length > 1) {
-            index = (index + 1 + random.nextInt(TIPS.length - 1)) % TIPS.length;
-        }
-        lastTipIndex = index;
-        return TIPS[index];
     }
 
     /**

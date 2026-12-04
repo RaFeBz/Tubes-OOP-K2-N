@@ -30,8 +30,8 @@ import nangorblast.view.MapSelectionView;
 public class GameController {
 
     public static final String DEFAULT_MAP_PATH = "config/blue_resort.txt";
-    // Jeda thread utama saat menunggu tombol atau mengawasi gameState (milidetik).
-    public static final long POLL_INTERVAL_MILLIS = GameEngine.LOOP_INTERVAL_MILLIS;
+    // Jeda thread utama saat menunggu tombol atau mengawasi gameState dan audio SFX (milidetik).
+    public static final long POLL_INTERVAL_MILLIS = 16;
     public static final String INVALID_CHOICE = "Pilihan tidak valid. Tekan salah satu nomor pilihan di layar.";
     public static final String FEATURE_NOT_AVAILABLE = "Fitur belum tersedia.";
     public static final String MAP_ERROR_PREFIX = "Map tidak bisa dimuat: ";
@@ -111,7 +111,6 @@ public class GameController {
             while (!exitChosen) {
                 audio.playMenuMusic();
                 easterEggs.resetMenuBuffer();
-                view.setMenuTip(easterEggs.pickRandomTip());
                 view.setLeaderboard(leaderboard.getEntries());
                 view.showMenu();
                 exitChosen = handleMenuChoice();
@@ -141,9 +140,11 @@ public class GameController {
                 case MENU_3:
                     easterEggs.resetMenuBuffer();
                     if (mapMakerView == null) {
+                        audio.playMenuError();
                         view.showError(FEATURE_NOT_AVAILABLE);
                         break;
                     }
+                    audio.playMenuSelect();
                     runMapMaker();
                     return false;
                 case MENU_4:
@@ -224,6 +225,7 @@ public class GameController {
         view.setUnlockedAchievements(achievements.getAllUnlockedAchievements());
         view.showHowToPlay();
         waitForAction();
+        audio.playMenuSelect();
     }
 
     /**
@@ -334,23 +336,28 @@ public class GameController {
         }
         drainAchievementToasts();
         audio.pause();
+        audio.playPauseToggle(true);
         while (true) {
             PlayerAction choice = waitForAction();
             switch (choice) {
                 case MENU_1:
+                    audio.playPauseToggle(false);
                     engine.resume();
                     audio.resume();
                     return false;
                 case MENU_2:
+                    audio.playGameStart();
                     engine.restart();
                     achievements.resetRound(engine.getGame());
                     easterEggs.resetRound(engine.getGame());
                     audio.startSession();
                     return false;
                 case MENU_3:
+                    audio.playMenuSelect();
                     returnToMenu();
                     return true;
                 default:
+                    audio.playMenuError();
                     view.showError(INVALID_CHOICE);
                     break;
             }
@@ -397,10 +404,13 @@ public class GameController {
             PlayerAction choice = waitForAction();
             switch (choice) {
                 case MENU_1:
+                    audio.playGameStart();
                     return true;
                 case MENU_2:
+                    audio.playMenuSelect();
                     return false;
                 default:
+                    audio.playMenuError();
                     view.showError(INVALID_CHOICE);
                     break;
             }
@@ -413,6 +423,7 @@ public class GameController {
     private void drainAchievementToasts() {
         Achievement unlocked = achievements.pollToast();
         while (unlocked != null) {
+            audio.playAchievementUnlock();
             view.showAchievementToast(unlocked);
             unlocked = achievements.pollToast();
         }
@@ -446,21 +457,26 @@ public class GameController {
             switch (action) {
                 case MOVE_UP:
                     letters[cursor] = shiftLetter(letters[cursor], 1);
+                    audio.playMenuSelect();
                     view.showNameInput(score, remainingSeconds, letters, cursor);
                     break;
                 case MOVE_DOWN:
                     letters[cursor] = shiftLetter(letters[cursor], -1);
+                    audio.playMenuSelect();
                     view.showNameInput(score, remainingSeconds, letters, cursor);
                     break;
                 case MOVE_LEFT:
                     cursor = (cursor + HighScoreEntry.NAME_LENGTH - 1) % HighScoreEntry.NAME_LENGTH;
+                    audio.playMenuSelect();
                     view.showNameInput(score, remainingSeconds, letters, cursor);
                     break;
                 case MOVE_RIGHT:
                     cursor = (cursor + 1) % HighScoreEntry.NAME_LENGTH;
+                    audio.playMenuSelect();
                     view.showNameInput(score, remainingSeconds, letters, cursor);
                     break;
                 case PLACE_BOMB:
+                    audio.playNameConfirm();
                     confirmed = true;
                     break;
                 default:

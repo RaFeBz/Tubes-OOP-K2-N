@@ -76,7 +76,6 @@ public class GamePanel extends JPanel {
     private int lifeBonus;
     private int timerBonus;
     private boolean retroMode;
-    private String menuTip;
     private String resultPrimaryMessage;
     private String resultDelayedMessage;
     private double resultElapsed;
@@ -97,7 +96,6 @@ public class GamePanel extends JPanel {
         this.resultRank = Rank.C;
         this.roundAchievements = new ArrayList<>();
         this.retroMode = false;
-        this.menuTip = null;
         this.resultPrimaryMessage = null;
         this.resultDelayedMessage = null;
         this.resultElapsed = 0.0;
@@ -169,10 +167,15 @@ public class GamePanel extends JPanel {
      * Kalau sebelumnya bukan layar game, berarti ronde baru dimulai, jadi ingatan animasi dikosongkan dulu.
      */
     public void showGame(FrameSnapshot frame) {
-        if (screen != Screen.GAME && screen != Screen.PAUSE) {
+        boolean newRound = screen != Screen.GAME && screen != Screen.PAUSE;
+        if (newRound) {
             animation.reset();
         }
+        boolean wasTsunamiActive = !newRound && snapshot != null && snapshot.isTsunamiActive();
         animation.observe(frame, effects);
+        if (frame != null && frame.isTsunamiActive() && !wasTsunamiActive) {
+            effects.triggerTsunamiImpact();
+        }
         this.snapshot = frame;
         changeScreen(Screen.GAME);
     }
@@ -240,13 +243,6 @@ public class GamePanel extends JPanel {
         this.retroMode = enabled;
         setBackground(enabled ? Palette.RETRO_DARKEST : Palette.HUD_BACKGROUND);
         repaint();
-    }
-
-    public void setMenuTip(String tip) {
-        this.menuTip = tip;
-        if (screen == Screen.MENU) {
-            repaint();
-        }
     }
 
     public void showBannerText(String text, boolean bigShake) {
@@ -356,7 +352,7 @@ public class GamePanel extends JPanel {
         double time = animation.getTime();
         switch (screen) {
             case MENU:
-                screens.drawMenu(g2, PANEL_WIDTH, PANEL_HEIGHT, errorMessage, time, leaderboard, menuTip);
+                screens.drawMenu(g2, PANEL_WIDTH, PANEL_HEIGHT, errorMessage, time, leaderboard);
                 break;
             case HOW_TO_PLAY:
                 screens.drawHowToPlay(g2, PANEL_WIDTH, PANEL_HEIGHT, time, unlockedAchievements);
@@ -428,8 +424,12 @@ public class GamePanel extends JPanel {
         for (FrameSnapshot.Cell cell : snapshot.getBlocks()) {
             sprites.drawBlock(g2, cell.getSymbol(), pixelX(cell.getPosition()), pixelY(cell.getPosition()));
         }
-        for (Position p : snapshot.getAttackTiles()) {
-            sprites.drawAttack(g2, snapshot.getAttackStyle(), pixelX(p), pixelY(p), time);
+        if (snapshot.isTsunamiActive()) {
+            drawTsunamiTiles(g2, time);
+        } else {
+            for (Position p : snapshot.getAttackTiles()) {
+                sprites.drawAttack(g2, snapshot.getAttackStyle(), pixelX(p), pixelY(p), time);
+            }
         }
         for (FrameSnapshot.Cell cell : snapshot.getExplosionTiles()) {
             sprites.drawExplosion(g2, cell, pixelX(cell.getPosition()), pixelY(cell.getPosition()));
@@ -456,6 +456,29 @@ public class GamePanel extends JPanel {
             if (player.isAlive()) {
                 sprites.drawPlayer(g2, player, pixelX(player.getPosition()), pixelY(player.getPosition()), animation);
             }
+        }
+    }
+
+    /**
+     * Menggambar seluruh jalur Tsunami dengan mengetahui tepi luar baris/kolom agar highlight cyan dan
+     * percikan buih hanya muncul di pinggir luar jalur (termasuk saat fase 2 memakai 2 jalur berdampingan).
+     */
+    private void drawTsunamiTiles(Graphics2D g2, double time) {
+        List<Position> tiles = snapshot.getAttackTiles();
+        Set<Position> occupied = new HashSet<>(tiles);
+        boolean horizontal = snapshot.isTsunamiHorizontal();
+        for (Position p : tiles) {
+            boolean edgeStart;
+            boolean edgeEnd;
+            if (horizontal) {
+                edgeStart = !occupied.contains(new Position(p.getX(), p.getY() - 1));
+                edgeEnd = !occupied.contains(new Position(p.getX(), p.getY() + 1));
+            } else {
+                edgeStart = !occupied.contains(new Position(p.getX() - 1, p.getY()));
+                edgeEnd = !occupied.contains(new Position(p.getX() + 1, p.getY()));
+            }
+            sprites.drawTsunami(g2, pixelX(p), pixelY(p), p.getX(), p.getY(),
+                    horizontal, edgeStart, edgeEnd, time);
         }
     }
 

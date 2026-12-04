@@ -7,37 +7,42 @@ import javax.sound.midi.InvalidMidiDataException;
 import javax.sound.midi.MidiChannel;
 import javax.sound.midi.MidiSystem;
 import javax.sound.midi.MidiUnavailableException;
-import javax.sound.midi.Receiver;
 import javax.sound.midi.Sequencer;
-import javax.sound.midi.ShortMessage;
 import javax.sound.midi.Synthesizer;
 
+import nangorblast.core.Direction;
 import nangorblast.core.Game;
 import nangorblast.core.GameLogger;
 import nangorblast.core.Position;
 import nangorblast.enemy.Enemy;
+import nangorblast.enemy.boss.AnglerSmash;
+import nangorblast.enemy.boss.AttackPattern;
+import nangorblast.enemy.boss.BossAttackState;
 import nangorblast.enemy.boss.BossEnemy;
+import nangorblast.enemy.boss.BubbleAttack;
 import nangorblast.enemy.boss.Leviathan;
+import nangorblast.enemy.boss.TailSplash;
+import nangorblast.enemy.boss.Tsunami;
 import nangorblast.entity.Player;
 import nangorblast.event.GameEvent;
 import nangorblast.event.GameEventListener;
 import nangorblast.event.GameEventType;
+import nangorblast.map.GameMap;
 
 /**
- * Musik latar dinamis dan efek bunyi lewat javax.sound.midi (B06, BONUS_DESIGN bagian 5).
+ * Musik latar dinamis lewat javax.sound.midi dan efek bunyi retro berlatensi rendah lewat RetroSfx (B06).
  *
  * Pembagian thread supaya tidak ada masalah lock:
  * - onEvent (thread game) dan observe (thread utama) dipanggil di dalam lock game. Keduanya hanya mencatat
- *   permintaan ke atribut, tidak pernah menyentuh sequencer atau synthesizer.
+ *   permintaan ke atribut, tidak pernah menyentuh sequencer, synthesizer, atau Clip SFX.
  *   pendingEffects dan pendingJingle ditulis onEvent dan dibaca observe, dua-duanya di dalam lock game,
  *   jadi sudah aman tanpa lock tambahan.
  * - Method lain (applyChanges, pause, resume, toggleMute, playMenuMusic, startSession) dipanggil thread utama
- *   (GameController) di luar lock game. Hanya method-method ini yang memulai atau menghentikan sequencer.
- * - Thread audio-open (openInBackground) ikut memanggil applyChanges begitu audio siap. Semua method publik
- *   yang menyentuh atribut bersama memakai synchronized pada objek AudioManager ini, jadi dua thread tidak bisa
- *   berjalan bersamaan di dalamnya. Lock game dan lock AudioManager hanya bersarang satu arah (game lalu audio,
- *   lewat observe), dan thread audio-open tidak pernah mengambil lock game, jadi tidak ada deadlock.
- * Kalau MIDI tidak tersedia, semua method tidak melakukan apa-apa dan game tetap jalan tanpa suara.
+ *   (GameController) di luar lock game. Hanya method-method ini yang memutar musik atau SFX.
+ * - Thread audio-open (openInBackground) membuka RetroSfx dan perangkat MIDI di latar belakang, lalu
+ *   memasangnya di dalam synchronized (this). Lock game dan lock AudioManager hanya bersarang satu arah
+ *   (game lalu audio, lewat observe), dan thread audio-open tidak pernah mengambil lock game, jadi bebas deadlock.
+ * Kalau perangkat audio tidak tersedia, game tetap berjalan tanpa suara.
  */
 public class AudioManager implements GameEventListener {
 
@@ -50,32 +55,11 @@ public class AudioManager implements GameEventListener {
     public static final double HURRY_TIME = 60.0;
     public static final int BOSS_PHASE_TWO = 2;
 
-    // Efek bunyi (bagian 5.4) memakai channel 2 supaya tidak bertabrakan dengan melodi dan bass.
-    public static final int EFFECT_CHANNEL = 2;
-    public static final int EFFECT_VELOCITY = 100;
-    public static final int UI_EFFECT_VELOCITY = 90;
-    // Lama satu not efek (mikrodetik). Not efek dibuat pendek dan cepat.
-    public static final long EFFECT_NOTE_MICROS = 100_000;
-    public static final long MENU_BLIP_MICROS = 55_000;
-    public static final long MENU_START_MICROS = 70_000;
-    public static final long MENU_ERROR_MICROS = 80_000;
-    public static final long PAUSE_CHIME_MICROS = 65_000;
-    public static final long ACHIEVEMENT_NOTE_MICROS = 65_000;
-    public static final long NAME_CONFIRM_MICROS = 85_000;
-    public static final long COIN_FIRST_MICROS = 70_000;
-    public static final long COIN_SECOND_MICROS = 220_000;
-    public static final long EXPLOSION_MODE_NOTE_MICROS = 65_000;
-    public static final int PROGRAM_WOODBLOCK = 115;
-    public static final int PROGRAM_GLOCKENSPIEL = 9;
-    public static final int PROGRAM_SQUARE_LEAD = Song.PROGRAM_SQUARE_LEAD;
-    public static final int PROGRAM_SAW_LEAD = Song.PROGRAM_SAW_LEAD;
-    public static final int CRASH = 49;
-
     private Sequencer sequencer;
     private Synthesizer synthesizer;
-    // Receiver synthesizer untuk efek bunyi yang dikirim langsung, di luar sequencer.
-    private Receiver effectReceiver;
-    // available, closed, dan atribut sequencer/synthesizer dibaca dan ditulis dua thread (utama dan audio-open),
+    // Pemutar SFX PCM berlatensi rendah (javax.sound.sampled) supaya bunyi langsung keluar tanpa jeda MIDI.
+    private RetroSfx sfx;
+    // available, closed, sfx, dan atribut MIDI dibaca dan ditulis thread utama dan audio-open,
     // jadi setiap aksesnya lewat method synchronized atau blok synchronized (this).
     private boolean available;
     // True setelah close(). Dibaca thread audio-open supaya tidak memasang perangkat ke manager yang sudah ditutup.
@@ -91,6 +75,7 @@ public class AudioManager implements GameEventListener {
     private float wantedTempo;
     // Efek yang sudah dipindahkan observe dan siap dibunyikan applyChanges. Hanya dipakai thread utama.
     private final List<GameEventType> readyEffects;
+    private final List<RetroSfx.Sound> readyBossSfx;
 
     // Ditulis onEvent (thread game) dan dibaca observe. Keduanya selalu di dalam lock game.
     private final List<GameEventType> pendingEffects;
@@ -100,19 +85,23 @@ public class AudioManager implements GameEventListener {
     private boolean bossThemeUnlocked;
     private boolean phaseTwoReached;
     private boolean sessionOver;
+    private BossAttackState lastBossAttackState;
 
     public AudioManager() {
         this.available = false;
         this.closed = false;
         this.muted = false;
         this.paused = false;
+        this.sfx = null;
         this.currentSong = null;
         this.currentTempo = NORMAL_TEMPO;
         this.wantedSong = null;
         this.wantedTempo = NORMAL_TEMPO;
         this.readyEffects = new ArrayList<>();
+        this.readyBossSfx = new ArrayList<>();
         this.pendingEffects = new ArrayList<>();
         this.pendingJingle = null;
+        this.lastBossAttackState = null;
     }
 
     /**
@@ -127,42 +116,47 @@ public class AudioManager implements GameEventListener {
     }
 
     /**
-     * Isi thread audio-open. Bagian yang lambat (memuat synthesizer) dikerjakan ke variabel lokal, di luar lock,
-     * lalu hasilnya dipasang ke atribut di dalam synchronized (this). Sequencer disambungkan ke synthesizer
-     * tanpa sambungan otomatis (getSequencer(false)), supaya musik dan efek bunyi memakai synthesizer yang sama.
-     * - Kalau perangkat MIDI tidak tersedia: dicatat ke log dan game berjalan tanpa suara.
-     * - Kalau close() sudah dipanggil selama pemuatan (flag closed): perangkat yang baru dibuka langsung ditutup
-     *   dan tidak dipasang, jadi tidak ada perangkat yang bocor dan program bisa keluar.
-     * - Kalau berhasil: status mute yang sempat ditekan pemain diterapkan, lalu applyChanges memutar lagu
-     *   yang diminta (musik menu) tanpa menunggu panggilan berikutnya dari thread utama.
+     * Isi thread audio-open. RetroSfx disiapkan lebih dulu agar SFX segera aktif, lalu perangkat MIDI
+     * dibuka ke variabel lokal di luar lock sebelum dipasang di dalam synchronized (this).
+     * Kalau close() sudah dipanggil selama pemuatan, perangkat yang baru dibuka langsung ditutup agar tidak bocor.
      */
     private class OpenTask implements Runnable {
 
         @Override
         public void run() {
+            RetroSfx newSfx = new RetroSfx();
+            newSfx.open();
+            synchronized (AudioManager.this) {
+                if (closed) {
+                    newSfx.close();
+                    return;
+                }
+                if (newSfx.isAvailable()) {
+                    sfx = newSfx;
+                    GameLogger.getInstance().info("Audio SFX retro siap");
+                }
+            }
+
             Synthesizer newSynthesizer = null;
             Sequencer newSequencer = null;
-            Receiver newEffectReceiver = null;
             try {
                 newSynthesizer = MidiSystem.getSynthesizer();
                 newSynthesizer.open();
                 newSequencer = MidiSystem.getSequencer(false);
                 newSequencer.open();
                 newSequencer.getTransmitter().setReceiver(newSynthesizer.getReceiver());
-                newEffectReceiver = newSynthesizer.getReceiver();
             } catch (MidiUnavailableException e) {
-                GameLogger.getInstance().error("MIDI tidak tersedia, game berjalan tanpa suara", e);
-                closeDevices(newSequencer, newEffectReceiver, newSynthesizer);
+                GameLogger.getInstance().error("MIDI tidak tersedia, BGM dinonaktifkan", e);
+                closeDevices(newSequencer, newSynthesizer);
                 return;
             }
             synchronized (AudioManager.this) {
                 if (closed) {
-                    closeDevices(newSequencer, newEffectReceiver, newSynthesizer);
+                    closeDevices(newSequencer, newSynthesizer);
                     return;
                 }
                 synthesizer = newSynthesizer;
                 sequencer = newSequencer;
-                effectReceiver = newEffectReceiver;
                 available = true;
                 applyMute();
                 applyChanges();
@@ -172,30 +166,30 @@ public class AudioManager implements GameEventListener {
     }
 
     /**
-     * Menghentikan musik lalu menutup semua perangkat MIDI. Aman dipanggil lebih dari sekali.
-     * Flag closed memberi tahu thread audio-open yang mungkin masih memuat synthesizer supaya tidak memasang hasilnya.
+     * Menghentikan musik lalu menutup semua perangkat MIDI dan Clip SFX. Aman dipanggil lebih dari sekali.
+     * Flag closed memberi tahu thread audio-open yang mungkin masih memuat perangkat supaya tidak memasang hasilnya.
      */
     public synchronized void close() {
         closed = true;
         available = false;
-        closeDevices(sequencer, effectReceiver, synthesizer);
+        if (sfx != null) {
+            sfx.close();
+            sfx = null;
+        }
+        closeDevices(sequencer, synthesizer);
         sequencer = null;
-        effectReceiver = null;
         synthesizer = null;
     }
 
     /**
      * Menutup perangkat MIDI yang tidak null.
      */
-    private static void closeDevices(Sequencer seq, Receiver receiver, Synthesizer synth) {
+    private static void closeDevices(Sequencer seq, Synthesizer synth) {
         if (seq != null) {
             if (seq.isOpen()) {
                 seq.stop();
             }
             seq.close();
-        }
-        if (receiver != null) {
-            receiver.close();
         }
         if (synth != null) {
             synth.close();
@@ -209,6 +203,8 @@ public class AudioManager implements GameEventListener {
     public synchronized void playMenuMusic() {
         sessionOver = true;
         paused = false;
+        lastBossAttackState = null;
+        readyBossSfx.clear();
         wantedSong = Song.EXPLORATION;
         wantedTempo = MENU_TEMPO;
         if (available && !sequencer.isRunning()) {
@@ -226,7 +222,9 @@ public class AudioManager implements GameEventListener {
         phaseTwoReached = false;
         sessionOver = false;
         paused = false;
+        lastBossAttackState = null;
         readyEffects.clear();
+        readyBossSfx.clear();
         wantedSong = Song.EXPLORATION;
         wantedTempo = NORMAL_TEMPO;
         // currentSong dikosongkan supaya applyChanges memutar ulang lagu dari awal walaupun lagunya sama.
@@ -282,6 +280,7 @@ public class AudioManager implements GameEventListener {
             phaseTwoReached = true;
             bossThemeUnlocked = true;
         }
+        observeBossAttack(game);
         float tempo = NORMAL_TEMPO;
         if (phaseTwoReached) {
             tempo = PHASE_TWO_TEMPO;
@@ -294,19 +293,19 @@ public class AudioManager implements GameEventListener {
     }
 
     /**
-     * Menjalankan semua permintaan yang tercatat: membunyikan efek, mengganti lagu, atau mengubah tempo.
+     * Menjalankan semua permintaan yang tercatat: membunyikan SFX retro, mengganti lagu, atau mengubah tempo.
      * Dipanggil thread utama di luar lock game.
      */
     public synchronized void applyChanges() {
-        if (!available) {
-            readyEffects.clear();
-            return;
-        }
         for (GameEventType type : readyEffects) {
             playEffect(type);
         }
         readyEffects.clear();
-        if (wantedSong == null || paused) {
+        for (RetroSfx.Sound sound : readyBossSfx) {
+            playSfx(sound);
+        }
+        readyBossSfx.clear();
+        if (!available || wantedSong == null || paused) {
             return;
         }
         if (wantedSong != currentSong) {
@@ -350,6 +349,9 @@ public class AudioManager implements GameEventListener {
     public synchronized void toggleMute() {
         muted = !muted;
         GameLogger.getInstance().info(muted ? "Suara dimatikan" : "Suara dinyalakan");
+        if (muted && sfx != null) {
+            sfx.stopAll();
+        }
         // Kalau audio belum siap, status muted tetap tersimpan dan diterapkan thread audio-open nanti.
         applyMute();
     }
@@ -377,94 +379,62 @@ public class AudioManager implements GameEventListener {
      * Blip 2-not retro singkat saat navigasi menu, buka/tutup How to Play, atau geser huruf nama arcade.
      */
     public synchronized void playMenuSelect() {
-        if (!available || muted) {
-            return;
-        }
-        playNotes(PROGRAM_SQUARE_LEAD, "E5 A5", MENU_BLIP_MICROS, UI_EFFECT_VELOCITY);
+        playSfx(RetroSfx.Sound.MENU_SELECT);
     }
 
     /**
      * Arpeggio retro singkat penuh semangat saat memulai atau mengulang permainan.
      */
     public synchronized void playGameStart() {
-        if (!available || muted) {
-            return;
-        }
-        playNotes(PROGRAM_SQUARE_LEAD, "C5 E5 G5 C6", MENU_START_MICROS, EFFECT_VELOCITY);
+        playSfx(RetroSfx.Sound.GAME_START);
     }
 
     /**
      * Buzz 2-not nada rendah saat tombol tidak valid atau fitur belum tersedia ditekan.
      */
     public synchronized void playMenuError() {
-        if (!available || muted) {
-            return;
-        }
-        playNotes(PROGRAM_SAW_LEAD, "F3 D3", MENU_ERROR_MICROS, UI_EFFECT_VELOCITY);
+        playSfx(RetroSfx.Sound.MENU_ERROR);
     }
 
     /**
      * Chime 2-not khas konsol retro saat pause (nada naik) dan resume (nada turun cerah).
      */
     public synchronized void playPauseToggle(boolean pausing) {
-        if (!available || muted) {
-            return;
-        }
-        String notes = pausing ? "G5 C6" : "E6 C6";
-        playNotes(PROGRAM_SQUARE_LEAD, notes, PAUSE_CHIME_MICROS, UI_EFFECT_VELOCITY);
+        playSfx(pausing ? RetroSfx.Sound.PAUSE_ON : RetroSfx.Sound.PAUSE_OFF);
     }
 
     /**
      * Arpeggio sparkle nada tinggi saat toast achievement muncul.
      */
     public synchronized void playAchievementUnlock() {
-        if (!available || muted) {
-            return;
-        }
-        playNotes(PROGRAM_GLOCKENSPIEL, "G5 B5 D6 G6", ACHIEVEMENT_NOTE_MICROS, EFFECT_VELOCITY);
+        playSfx(RetroSfx.Sound.ACHIEVEMENT);
     }
 
     /**
      * Fanfare mini 3-not saat menyimpan nama high score arcade.
      */
     public synchronized void playNameConfirm() {
-        if (!available || muted) {
-            return;
-        }
-        playNotes(PROGRAM_GLOCKENSPIEL, "C5 G5 C6", NAME_CONFIRM_MICROS, EFFECT_VELOCITY);
+        playSfx(RetroSfx.Sound.NAME_CONFIRM);
     }
 
     /**
      * Bunyi koin retro 2-not cerah (B5 lalu E6) saat Konami Code diaktifkan atau dimatikan (B08).
      */
     public synchronized void playCoinSfx() {
-        if (!available || muted) {
-            return;
-        }
-        long now = synthesizer.getMicrosecondPosition();
-        send(ShortMessage.PROGRAM_CHANGE, EFFECT_CHANNEL, PROGRAM_GLOCKENSPIEL, 0, now);
-        int first = Song.noteNumber("B5");
-        int second = Song.noteNumber("E6");
-        send(ShortMessage.NOTE_ON, EFFECT_CHANNEL, first, EFFECT_VELOCITY, now);
-        send(ShortMessage.NOTE_OFF, EFFECT_CHANNEL, first, 0, now + COIN_FIRST_MICROS);
-        send(ShortMessage.NOTE_ON, EFFECT_CHANNEL, second, EFFECT_VELOCITY, now + COIN_FIRST_MICROS);
-        send(ShortMessage.NOTE_OFF, EFFECT_CHANNEL, second, 0, now + COIN_FIRST_MICROS + COIN_SECOND_MICROS);
+        playSfx(RetroSfx.Sound.COIN);
     }
 
     /**
      * Efek bunyi dramatis singkat saat Mode EXPLOSION diaktifkan atau dimatikan (B08).
      */
     public synchronized void playExplosionModeSfx() {
-        if (!available || muted) {
-            return;
+        playSfx(RetroSfx.Sound.EXPLOSION_MODE);
+    }
+
+    private void playSfx(RetroSfx.Sound sound) {
+        if (!muted && sfx != null) {
+            sfx.play(sound);
         }
-        long now = synthesizer.getMicrosecondPosition();
-        playNotes(PROGRAM_SAW_LEAD, "C4 G4 C5 E5", EXPLOSION_MODE_NOTE_MICROS, EFFECT_VELOCITY);
-        long boomTime = now + 3 * EXPLOSION_MODE_NOTE_MICROS;
-        send(ShortMessage.NOTE_ON, Song.DRUM_CHANNEL, CRASH, EFFECT_VELOCITY, boomTime);
-        send(ShortMessage.NOTE_OFF, Song.DRUM_CHANNEL, CRASH, 0, boomTime + EFFECT_NOTE_MICROS);
-        send(ShortMessage.NOTE_ON, Song.DRUM_CHANNEL, Song.KICK, EFFECT_VELOCITY, boomTime);
-        send(ShortMessage.NOTE_OFF, Song.DRUM_CHANNEL, Song.KICK, 0, boomTime + EFFECT_NOTE_MICROS);
     }
 
     /**
@@ -492,25 +462,25 @@ public class AudioManager implements GameEventListener {
     private void playEffect(GameEventType type) {
         switch (type) {
             case BOMB_PLACED:
-                playNotes(PROGRAM_WOODBLOCK, "C5");
+                playSfx(RetroSfx.Sound.BOMB_PLACED);
                 break;
             case BOMB_EXPLODED:
-                playDrumHit(CRASH, Song.KICK);
+                playSfx(RetroSfx.Sound.BOMB_EXPLODED);
                 break;
             case POWERUP_TAKEN:
-                playNotes(PROGRAM_GLOCKENSPIEL, "C6 E6 G6");
+                playSfx(RetroSfx.Sound.POWERUP_TAKEN);
                 break;
             case PLAYER_DAMAGED:
-                playNotes(PROGRAM_SAW_LEAD, "E4 C4");
+                playSfx(RetroSfx.Sound.PLAYER_DAMAGED);
                 break;
             case ENEMY_KILLED:
-                playNotes(PROGRAM_GLOCKENSPIEL, "G5 C6");
+                playSfx(RetroSfx.Sound.ENEMY_KILLED);
                 break;
             case BOSS_KILLED:
-                playNotes(PROGRAM_GLOCKENSPIEL, "C5 E5 G5 C6 E6");
+                playSfx(RetroSfx.Sound.BOSS_KILLED);
                 break;
             case GATE_TOGGLED:
-                playNotes(PROGRAM_WOODBLOCK, "G4");
+                playSfx(RetroSfx.Sound.GATE_TOGGLED);
                 break;
             default:
                 break;
@@ -518,42 +488,162 @@ public class AudioManager implements GameEventListener {
     }
 
     /**
-     * Membunyikan not pendek berurutan di channel efek. Pesan dikirim langsung ke synthesizer dengan
-     * timestamp (mikrodetik), jadi not berikutnya dan note-off dijadwalkan synthesizer tanpa perlu menunggu.
+     * Mencatat transisi state serangan Leviathan saat observe (di dalam lock) supaya applyChanges
+     * membunyikan SFX warning atau SFX pola serangan yang tepat di luar lock.
      */
-    private void playNotes(int program, String notes) {
-        playNotes(program, notes, EFFECT_NOTE_MICROS, EFFECT_VELOCITY);
+    private void observeBossAttack(Game game) {
+        BossEnemy boss = findActiveBoss(game);
+        if (boss == null) {
+            lastBossAttackState = null;
+            return;
+        }
+        BossAttackState current = boss.getAttackState();
+        if (current == BossAttackState.WARNING && lastBossAttackState != BossAttackState.WARNING) {
+            readyBossSfx.add(RetroSfx.Sound.BOSS_WARNING);
+        } else if (current == BossAttackState.ACTIVE && lastBossAttackState != BossAttackState.ACTIVE) {
+            RetroSfx.Sound attackSfx = resolveBossAttackSfx(boss, game);
+            if (attackSfx != null) {
+                readyBossSfx.add(attackSfx);
+            }
+        }
+        lastBossAttackState = current;
     }
 
-    private void playNotes(int program, String notes, long noteMicros, int velocity) {
-        String[] names = notes.split(" ");
-        long now = synthesizer.getMicrosecondPosition();
-        send(ShortMessage.PROGRAM_CHANGE, EFFECT_CHANNEL, program, 0, now);
-        for (int i = 0; i < names.length; i++) {
-            int note = Song.noteNumber(names[i]);
-            long start = now + i * noteMicros;
-            send(ShortMessage.NOTE_ON, EFFECT_CHANNEL, note, velocity, start);
-            send(ShortMessage.NOTE_OFF, EFFECT_CHANNEL, note, 0, start + noteMicros);
+    private RetroSfx.Sound resolveBossAttackSfx(BossEnemy boss, Game game) {
+        AttackPattern active = inferActivePattern(boss, game);
+        if (active instanceof Tsunami) {
+            return RetroSfx.Sound.BOSS_TSUNAMI;
         }
+        if (active instanceof TailSplash) {
+            return RetroSfx.Sound.BOSS_TAIL_SPLASH;
+        }
+        if (active instanceof AnglerSmash) {
+            return RetroSfx.Sound.BOSS_ANGLER_SMASH;
+        }
+        if (active instanceof BubbleAttack) {
+            return RetroSfx.Sound.BOSS_BUBBLE;
+        }
+        return null;
     }
 
     /**
-     * Membunyikan beberapa drum bersamaan di channel drum.
+     * Menentukan pola serangan boss yang sedang aktif tanpa mengubah BossEnemy, berdasarkan
+     * lockedTiles dan proyektil BubbleAttack yang sudah tersedia publik.
      */
-    private void playDrumHit(int... drumNotes) {
-        long now = synthesizer.getMicrosecondPosition();
-        for (int note : drumNotes) {
-            send(ShortMessage.NOTE_ON, Song.DRUM_CHANNEL, note, EFFECT_VELOCITY, now);
-            send(ShortMessage.NOTE_OFF, Song.DRUM_CHANNEL, note, 0, now + EFFECT_NOTE_MICROS);
+    private AttackPattern inferActivePattern(BossEnemy boss, Game game) {
+        List<AttackPattern> patterns = boss.getPatterns();
+        if (patterns == null || patterns.isEmpty()) {
+            return null;
         }
+        GameMap map = game.getCurrentMap();
+        List<Position> locked = boss.getLockedTiles();
+        if (map != null && isTsunamiTiles(locked, map.getWidth(), map.getHeight())) {
+            return findPattern(patterns, Tsunami.class);
+        }
+        if (map != null && isTailSplashTiles(boss.getPosition(), locked, map.getWidth(), map.getHeight())) {
+            return findPattern(patterns, TailSplash.class);
+        }
+        if (hasActiveBubbles(patterns)) {
+            return findPattern(patterns, BubbleAttack.class);
+        }
+        if (map != null && matchesAnglerSmash(boss, locked, game, map)) {
+            return findPattern(patterns, AnglerSmash.class);
+        }
+        return findPattern(patterns, BubbleAttack.class);
     }
 
-    private void send(int command, int channel, int data1, int data2, long timeStamp) {
-        try {
-            effectReceiver.send(new ShortMessage(command, channel, data1, data2), timeStamp);
-        } catch (InvalidMidiDataException e) {
-            GameLogger.getInstance().error("Pesan MIDI efek tidak valid", e);
+    private static AttackPattern findPattern(List<AttackPattern> patterns, Class<?> type) {
+        for (AttackPattern pattern : patterns) {
+            if (type.isInstance(pattern)) {
+                return pattern;
+            }
         }
+        return null;
+    }
+
+    private static boolean hasActiveBubbles(List<AttackPattern> patterns) {
+        for (AttackPattern pattern : patterns) {
+            if (pattern instanceof BubbleAttack && !((BubbleAttack) pattern).getProjectiles().isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isTsunamiTiles(List<Position> tiles, int width, int height) {
+        if (tiles == null || tiles.isEmpty() || width <= 0 || height <= 0) {
+            return false;
+        }
+        int minX = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE;
+        int minY = Integer.MAX_VALUE;
+        int maxY = Integer.MIN_VALUE;
+        for (Position p : tiles) {
+            minX = Math.min(minX, p.getX());
+            maxX = Math.max(maxX, p.getX());
+            minY = Math.min(minY, p.getY());
+            maxY = Math.max(maxY, p.getY());
+        }
+        boolean fullRows = minX == 0 && maxX == width - 1
+                && (maxY - minY) <= 1
+                && tiles.size() == (maxY - minY + 1) * width;
+        boolean fullCols = minY == 0 && maxY == height - 1
+                && (maxX - minX) <= 1
+                && tiles.size() == (maxX - minX + 1) * height;
+        return fullRows || fullCols;
+    }
+
+    private static boolean isTailSplashTiles(Position bossPos, List<Position> tiles, int width, int height) {
+        if (bossPos == null || tiles == null || tiles.isEmpty()) {
+            return false;
+        }
+        int expected = 0;
+        for (int dy = -TailSplash.RADIUS; dy <= TailSplash.RADIUS; dy++) {
+            for (int dx = -TailSplash.RADIUS; dx <= TailSplash.RADIUS; dx++) {
+                if (dx == 0 && dy == 0) {
+                    continue;
+                }
+                int nx = bossPos.getX() + dx;
+                int ny = bossPos.getY() + dy;
+                if (nx >= 0 && ny >= 0 && nx < width && ny < height) {
+                    expected++;
+                    if (!tiles.contains(new Position(nx, ny))) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return expected > 0 && tiles.size() == expected;
+    }
+
+    private static boolean matchesAnglerSmash(BossEnemy boss, List<Position> locked, Game game, GameMap map) {
+        if (locked == null || boss.getPosition() == null || boss.getDirection() == null) {
+            return false;
+        }
+        int range = boss.getCurrentPhase() >= BOSS_PHASE_TWO
+                ? AnglerSmash.PHASE_2_LENGTH
+                : AnglerSmash.LENGTH;
+        Position current = boss.getPosition();
+        Direction dir = boss.getDirection();
+        List<Position> expected = new ArrayList<>();
+        for (int i = 0; i < range; i++) {
+            Position next = current.move(dir);
+            if (!map.isInside(next) || !map.isWalkable(next) || game.getBlockAt(next) != null) {
+                break;
+            }
+            expected.add(next);
+            current = next;
+        }
+        return locked.equals(expected);
+    }
+
+    private static BossEnemy findActiveBoss(Game game) {
+        for (Enemy enemy : game.getEnemies()) {
+            if (enemy instanceof BossEnemy && enemy.isActive()) {
+                return (BossEnemy) enemy;
+            }
+        }
+        return null;
     }
 
     /**

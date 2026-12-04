@@ -74,7 +74,6 @@ public class CliView implements GameView, MapMakerView, MapSelectionView {
     private final Object bannerLock;
     private boolean retroMode;
     private boolean onMainMenu;
-    private String menuTip;
     private String activeBanner;
     private long bannerExpiresAtNanos;
     private String resultPrimaryMessage;
@@ -97,7 +96,6 @@ public class CliView implements GameView, MapMakerView, MapSelectionView {
         this.bannerLock = new Object();
         this.retroMode = false;
         this.onMainMenu = false;
-        this.menuTip = null;
         this.activeBanner = null;
         this.bannerExpiresAtNanos = 0L;
         this.resultPrimaryMessage = null;
@@ -128,11 +126,7 @@ public class CliView implements GameView, MapMakerView, MapSelectionView {
         if (retroMode) {
             sb.append(" [RETRO]");
         }
-        sb.append(" ===\n");
-        if (menuTip != null && !menuTip.isEmpty()) {
-            sb.append("Tips: ").append(menuTip).append('\n');
-        }
-        sb.append('\n');
+        sb.append(" ===\n\n");
         sb.append("1. Start Game\n");
         sb.append("2. Start Co-op\n");
         sb.append("3. Map Maker\n");
@@ -338,11 +332,6 @@ public class CliView implements GameView, MapMakerView, MapSelectionView {
     @Override
     public void setRetroMode(boolean enabled) {
         this.retroMode = enabled;
-    }
-
-    @Override
-    public void setMenuTip(String tip) {
-        this.menuTip = tip;
     }
 
     @Override
