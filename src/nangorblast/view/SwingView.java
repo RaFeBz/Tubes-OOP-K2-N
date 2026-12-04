@@ -205,6 +205,29 @@ public class SwingView implements GameView {
                 rank, copy, enemyPoints, bossPoints, lifeBonus, timerBonus));
     }
 
+    @Override
+    public void setRetroMode(boolean enabled) {
+        SwingUtilities.invokeLater(() -> panel.setRetroMode(enabled));
+    }
+
+    @Override
+    public void setMenuTip(String tip) {
+        SwingUtilities.invokeLater(() -> panel.setMenuTip(tip));
+    }
+
+    @Override
+    public void showBannerText(String text, boolean bigShake) {
+        if (text == null || text.isEmpty()) {
+            return;
+        }
+        SwingUtilities.invokeLater(() -> panel.showBannerText(text, bigShake));
+    }
+
+    @Override
+    public void setResultMessage(String primaryMessage, String delayedMessage) {
+        SwingUtilities.invokeLater(() -> panel.setResultMessage(primaryMessage, delayedMessage));
+    }
+
     /**
      * Menghentikan timer animasi lalu menutup window. Dipanggil Main saat program selesai. Setelah semua window
      * ditutup dan tidak ada timer yang berjalan, thread Swing ikut berhenti dan program bisa keluar.

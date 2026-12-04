@@ -6,11 +6,13 @@ import java.awt.FontMetrics;
 import java.awt.GradientPaint;
 import java.awt.Graphics2D;
 import java.awt.Polygon;
+import java.awt.RenderingHints;
 import java.util.List;
 import java.util.Set;
 
 import nangorblast.bomb.BombType;
 import nangorblast.bonus.Achievement;
+import nangorblast.bonus.EasterEggManager;
 import nangorblast.bonus.HighScoreEntry;
 import nangorblast.bonus.Leaderboard;
 import nangorblast.bonus.Rank;
@@ -30,6 +32,7 @@ public class ScreenRenderer {
     public static final Font SUBTITLE_FONT = new Font(Font.MONOSPACED, Font.BOLD, 15);
     public static final Font TEXT_FONT = new Font(Font.MONOSPACED, Font.BOLD, 14);
     public static final Font SMALL_FONT = new Font(Font.MONOSPACED, Font.BOLD, 11);
+    public static final Font TIP_FONT = new Font(Font.MONOSPACED, Font.BOLD, 10);
     public static final Font HUD_FONT = new Font(Font.MONOSPACED, Font.BOLD, 15);
     public static final Font SCORE_FONT = new Font(Font.MONOSPACED, Font.BOLD, 24);
 
@@ -67,7 +70,11 @@ public class ScreenRenderer {
     public static final int LETTER_SLOT_HEIGHT = 78;
     public static final int LETTER_SLOT_GAP = 26;
     public static final int RESULT_BOX_WIDTH = 524;
-    public static final int RESULT_BOX_HEIGHT = 456;
+    public static final int RESULT_BOX_HEIGHT = 492;
+    public static final int RESULT_BOX_Y = 18;
+    public static final int MENU_TIP_HEIGHT = 38;
+    public static final int MENU_TIP_Y = 486;
+    public static final int RESULT_MESSAGE_MAX_WIDTH = 386;
     public static final int RANK_BADGE_SIZE = 82;
     public static final int LEGEND_COLUMN_WIDTH = 88;
     public static final int TOP_MEDAL_COUNT = 3;
@@ -79,6 +86,22 @@ public class ScreenRenderer {
     public static final double SPARKLE_SPEED = 3.5;
     public static final double BUBBLE_RISE_SPEED = 26.0;
     public static final double ARROW_BOB_SPEED = 6.0;
+
+    // Parameter efek pop dan getar punchline "NANI?!" di layar hasil.
+    public static final int NANI_PIXEL_SCALE = 3;
+    public static final double NANI_POP_SECONDS = 0.30;
+    public static final double NANI_POP_RISE_RATIO = 0.35;
+    public static final double NANI_POP_START_SCALE = 0.65;
+    public static final double NANI_POP_PEAK_SCALE = 1.22;
+    public static final double NANI_JITTER_PIXELS = 2.5;
+    public static final double NANI_JITTER_FREQ_X = 95.0;
+    public static final double NANI_JITTER_FREQ_Y = 120.0;
+    public static final int NANI_SHADOW_OFFSET = 3;
+    public static final int NANI_SPARK_OFFSET_X = 12;
+    public static final int NANI_SPARK_SECOND_X = 22;
+    public static final int NANI_SUBTITLE_Y_OFFSET = 63;
+    public static final int DEFAULT_SUBTITLE_Y_OFFSET = 68;
+    public static final int NANI_TEXT_Y_OFFSET = 72;
 
     private static final String[] MENU_KEYS = {"1", "2", "3", "4", "0"};
     private static final String[] MENU_LABELS = {
@@ -114,7 +137,7 @@ public class ScreenRenderer {
      * Deeper dan musuh di sisi kiri-kanan, panel MENU dengan keycap 3D, serta TOP 5 LEADERBOARD.
      */
     public void drawMenu(Graphics2D g, int width, int height, String error, double time,
-            List<HighScoreEntry> leaderboard) {
+            List<HighScoreEntry> leaderboard, String menuTip) {
         drawSeaBackground(g, width, height);
         drawWaves(g, width, height, time);
         drawRisingBubbles(g, width, height, time);
@@ -136,8 +159,58 @@ public class ScreenRenderer {
         drawMenuPanel(g, leftX, MENU_PANEL_Y, MENU_BOX_WIDTH, MENU_PANEL_HEIGHT);
         drawLeaderboardPanel(g, rightX, MENU_PANEL_Y, LEADERBOARD_BOX_WIDTH, MENU_PANEL_HEIGHT, leaderboard);
 
-        drawErrorBanner(g, error, width, MENU_PANEL_Y + MENU_PANEL_HEIGHT + 16);
-        drawShadowedCentered(g, "K2-N  |  IF2010 2026", SMALL_FONT, Palette.HUD_TEXT, width, height - 12);
+        drawErrorBanner(g, error, width, MENU_PANEL_Y + MENU_PANEL_HEIGHT + 10);
+        drawMenuTipBox(g, menuTip, leftX, MENU_TIP_Y, totalWidth, MENU_TIP_HEIGHT);
+        drawShadowedCentered(g, "K2-N  |  IF2010 2026", SMALL_FONT, Palette.HUD_TEXT, width, height - 10);
+    }
+
+    private void drawMenuTipBox(Graphics2D g, String tip, int x, int y, int width, int height) {
+        if (tip == null || tip.isEmpty()) {
+            return;
+        }
+        PixelUi.drawSubPanel(g, x, y, width, height,
+                Palette.UI_PANEL_SLOT, Palette.UI_BORDER_STEEL_LIGHT, Palette.UI_BORDER_STEEL_DARK);
+        String fullText = "TIPS: " + tip;
+        g.setFont(TIP_FONT);
+        FontMetrics metrics = g.getFontMetrics();
+        int maxTextWidth = width - 24;
+        if (metrics.stringWidth(fullText) <= maxTextWidth) {
+            g.setColor(Palette.HUD_ACCENT);
+            drawCenteredIn(g, fullText, TIP_FONT, x, width, y + 23);
+            return;
+        }
+        String[] twoLines = splitIntoTwoLines(fullText, metrics, maxTextWidth);
+        g.setColor(Palette.HUD_ACCENT);
+        drawCenteredIn(g, twoLines[0], TIP_FONT, x, width, y + 16);
+        g.setColor(Palette.HUD_TEXT);
+        drawCenteredIn(g, twoLines[1], TIP_FONT, x, width, y + 30);
+    }
+
+    private String[] splitIntoTwoLines(String text, FontMetrics metrics, int maxWidth) {
+        String[] words = text.split(" ");
+        StringBuilder first = new StringBuilder();
+        StringBuilder second = new StringBuilder();
+        boolean onSecond = false;
+        for (String word : words) {
+            if (!onSecond) {
+                String candidate = first.length() == 0 ? word : first + " " + word;
+                if (metrics.stringWidth(candidate) <= maxWidth || first.length() == 0) {
+                    if (first.length() > 0) {
+                        first.append(' ');
+                    }
+                    first.append(word);
+                } else {
+                    onSecond = true;
+                    second.append(word);
+                }
+            } else {
+                if (second.length() > 0) {
+                    second.append(' ');
+                }
+                second.append(word);
+            }
+        }
+        return new String[] {first.toString(), second.toString()};
     }
 
     private void drawTitleCast(Graphics2D g, int width, double time) {
@@ -538,33 +611,120 @@ public class ScreenRenderer {
      */
     public void drawResult(Graphics2D g, FrameSnapshot snapshot, int width, int height, String error,
             Rank rank, List<Achievement> roundAchievements,
-            int enemyPoints, int bossPoints, int lifeBonus, int timerBonus, double time) {
+            int enemyPoints, int bossPoints, int lifeBonus, int timerBonus, double time,
+            String primaryMessage, String delayedMessage, double delayedElapsed, int shakeX, int shakeY) {
         g.setColor(Palette.OVERLAY);
         g.fillRect(0, 0, width, height);
-        int boxX = (width - RESULT_BOX_WIDTH) / 2;
-        int boxY = 40;
+        int boxX = (width - RESULT_BOX_WIDTH) / 2 + shakeX;
+        int boxY = RESULT_BOX_Y + shakeY;
         PixelUi.drawPanel(g, boxX, boxY, RESULT_BOX_WIDTH, RESULT_BOX_HEIGHT);
 
         boolean win = snapshot.getGameState() == GameState.WIN;
         Color topColor = win ? Palette.LOGO_TOP : Palette.RANK_C_LIGHT;
         Color midColor = win ? Palette.LOGO_MID : Palette.RANK_C;
         Color bottomColor = win ? Palette.LOGO_BOTTOM : Palette.RANK_C_DARK;
-        PixelFont.drawGradientText(g, win ? "MENANG!" : "KALAH!", boxX + 24, boxY + 22, LARGE_HEADING_SCALE,
+        PixelFont.drawGradientText(g, win ? "MENANG!" : "KALAH!", boxX + 24, boxY + 16, LARGE_HEADING_SCALE,
                 topColor, midColor, bottomColor, Palette.OUTLINE, Palette.LOGO_SHADOW, 4);
-        g.setColor(Palette.HUD_TEXT);
-        String subtitle = win ? "Deeper berhasil keluar dari Blue Resort." : "Coba lagi, Deeper!";
-        drawText(g, subtitle, SMALL_FONT, boxX + 24, boxY + 74);
+
+        String subtitle = (primaryMessage != null && !primaryMessage.isEmpty())
+                ? primaryMessage
+                : (win ? EasterEggManager.TEXT_WIN_DEFAULT : EasterEggManager.TEXT_LOSE_DEFAULT);
+        boolean plusUltra = EasterEggManager.TEXT_WIN_ONE_LIFE.equals(subtitle);
+        boolean hasDelayed = delayedMessage != null && !delayedMessage.isEmpty();
+        int subtitleY = boxY + (hasDelayed ? NANI_SUBTITLE_Y_OFFSET : DEFAULT_SUBTITLE_Y_OFFSET);
+        g.setColor(plusUltra ? Palette.HUD_ACCENT : Palette.HUD_TEXT);
+        drawResultMessageLine(g, subtitle, boxX + 24, subtitleY, RESULT_MESSAGE_MAX_WIDTH);
+        if (hasDelayed) {
+            drawDelayedPunchline(g, delayedMessage, boxX + 24, boxY + NANI_TEXT_Y_OFFSET, delayedElapsed, time);
+        }
 
         Rank displayRank = (rank != null) ? rank : Rank.C;
-        drawRankStamp(g, boxX + RESULT_BOX_WIDTH - RANK_BADGE_SIZE - 22, boxY + 16, displayRank, time);
+        drawRankStamp(g, boxX + RESULT_BOX_WIDTH - RANK_BADGE_SIZE - 20, boxY + 14, displayRank, time);
 
-        drawScoreBreakdown(g, boxX + 20, boxY + 106, RESULT_BOX_WIDTH - 40,
+        drawScoreBreakdown(g, boxX + 20, boxY + 102, RESULT_BOX_WIDTH - 40,
                 enemyPoints, bossPoints, lifeBonus, timerBonus, snapshot.getScore());
 
-        drawRoundAchievements(g, boxX + 20, boxY + 246, RESULT_BOX_WIDTH - 40, 148, roundAchievements);
+        int achievementsHeight = win ? 132 : 204;
+        drawRoundAchievements(g, boxX + 20, boxY + 224, RESULT_BOX_WIDTH - 40, achievementsHeight, roundAchievements);
 
-        drawResultChoices(g, boxX, boxY + RESULT_BOX_HEIGHT - 44, RESULT_BOX_WIDTH);
-        drawErrorBanner(g, error, width, boxY + RESULT_BOX_HEIGHT + 12);
+        if (win) {
+            drawWinCredits(g, boxX + 20, boxY + 362, RESULT_BOX_WIDTH - 40, 76);
+        }
+
+        drawResultChoices(g, boxX, boxY + RESULT_BOX_HEIGHT - 42, RESULT_BOX_WIDTH);
+        drawErrorBanner(g, error, width, boxY + RESULT_BOX_HEIGHT + 6);
+    }
+
+    /**
+     * Menampilkan punchline "NANI?!" bergaya pixel-art besar dengan gradasi merah-kuning menyala,
+     * outline gelap, hard shadow, serta efek pop dan getar singkat selama 0,3 detik pertama.
+     */
+    private void drawDelayedPunchline(Graphics2D g, String text, int x, int y, double elapsed, double time) {
+        int textW = PixelFont.measureWidth(text, NANI_PIXEL_SCALE);
+        int textH = PixelFont.measureHeight(NANI_PIXEL_SCALE);
+        double scale = 1.0;
+        int jitterX = 0;
+        int jitterY = 0;
+        boolean inBurst = elapsed >= 0.0 && elapsed < NANI_POP_SECONDS;
+        if (inBurst) {
+            double progress = elapsed / NANI_POP_SECONDS;
+            if (progress < NANI_POP_RISE_RATIO) {
+                double t = progress / NANI_POP_RISE_RATIO;
+                double eased = 1.0 - (1.0 - t) * (1.0 - t);
+                scale = NANI_POP_START_SCALE + (NANI_POP_PEAK_SCALE - NANI_POP_START_SCALE) * eased;
+            } else {
+                double t = (progress - NANI_POP_RISE_RATIO) / (1.0 - NANI_POP_RISE_RATIO);
+                scale = NANI_POP_PEAK_SCALE - (NANI_POP_PEAK_SCALE - 1.0) * t;
+            }
+            double decay = 1.0 - progress;
+            jitterX = (int) Math.round(Math.sin(elapsed * NANI_JITTER_FREQ_X) * NANI_JITTER_PIXELS * decay);
+            jitterY = (int) Math.round(Math.cos(elapsed * NANI_JITTER_FREQ_Y) * NANI_JITTER_PIXELS * decay);
+        }
+
+        Graphics2D copy = (Graphics2D) g.create();
+        try {
+            copy.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
+            // Poros skala di tepi kiri agar saat membesar (pop) tidak menabrak bingkai kiri panel.
+            copy.translate(x + jitterX, y + textH / 2.0 + jitterY);
+            copy.scale(scale, scale);
+            PixelFont.drawGradientText(copy, text, 0, -textH / 2, NANI_PIXEL_SCALE,
+                    Palette.NANI_TEXT_TOP, Palette.NANI_TEXT_MID, Palette.NANI_TEXT_BOTTOM,
+                    Palette.OUTLINE, Palette.OUTLINE, NANI_SHADOW_OFFSET);
+            int mainArm = inBurst ? 3 : ((Math.sin(time * SPARKLE_SPEED) > 0.0) ? 2 : 1);
+            PixelUi.drawSparkle(copy, textW + NANI_SPARK_OFFSET_X, -4, mainArm,
+                    PixelUi.SMALL_UNIT, Palette.WHITE, Palette.NANI_TEXT_MID);
+            if (inBurst) {
+                PixelUi.drawSparkle(copy, textW + NANI_SPARK_SECOND_X, 6, 2,
+                        PixelUi.SMALL_UNIT, Palette.NANI_TEXT_TOP, Palette.NANI_TEXT_BOTTOM);
+            }
+        } finally {
+            copy.dispose();
+        }
+    }
+
+    private void drawResultMessageLine(Graphics2D g, String text, int x, int y, int maxWidth) {
+        g.setFont(SMALL_FONT);
+        if (g.getFontMetrics().stringWidth(text) <= maxWidth) {
+            g.drawString(text, x, y);
+            return;
+        }
+        g.setFont(TIP_FONT);
+        g.drawString(text, x, y);
+    }
+
+    private void drawWinCredits(Graphics2D g, int x, int y, int width, int height) {
+        PixelUi.drawSubPanel(g, x, y, width, height,
+                Palette.UI_PANEL_SLOT, Palette.UI_BORDER_GOLD_LIGHT, Palette.UI_BORDER_GOLD_DARK);
+        String[] members = EasterEggManager.getCreditMembers();
+        String rowOne = members[0] + "  |  " + members[1];
+        String rowTwo = members[2] + "  |  " + members[3];
+        g.setColor(Palette.HUD_ACCENT);
+        drawCenteredIn(g, "KREDIT TIM K2-N", SMALL_FONT, x, width, y + 17);
+        g.setColor(Palette.HUD_TEXT);
+        drawCenteredIn(g, rowOne, TIP_FONT, x, width, y + 34);
+        drawCenteredIn(g, rowTwo, TIP_FONT, x, width, y + 49);
+        g.setColor(Palette.WATER_WAVE);
+        drawCenteredIn(g, EasterEggManager.CREDITS_CLOSING, SMALL_FONT, x, width, y + 66);
     }
 
     private void drawRankStamp(Graphics2D g, int x, int y, Rank rank, double time) {
@@ -625,16 +785,16 @@ public class ScreenRenderer {
 
     private void drawScoreBreakdown(Graphics2D g, int x, int y, int width,
             int enemyPoints, int bossPoints, int lifeBonus, int timerBonus, int totalScore) {
-        PixelUi.drawSubPanel(g, x, y, width, 132,
+        PixelUi.drawSubPanel(g, x, y, width, 114,
                 Palette.UI_PANEL_SLOT, Palette.UI_BORDER_STEEL_LIGHT, Palette.UI_BORDER_STEEL_DARK);
         int textX = x + 16;
         int textW = width - 32;
-        drawScoreRow(g, textX, textW, y + 24, "Normal Enemy", "+" + enemyPoints, Palette.HUD_TEXT);
-        drawScoreRow(g, textX, textW, y + 44, "Leviathan Boss", "+" + bossPoints, Palette.HUD_TEXT);
-        drawScoreRow(g, textX, textW, y + 64, "Bonus Nyawa", "+" + lifeBonus, Palette.HUD_TEXT);
-        drawScoreRow(g, textX, textW, y + 84, "Bonus Timer", "+" + timerBonus, Palette.HUD_TEXT);
-        PixelUi.drawDivider(g, textX, y + 94, textW);
-        drawScoreRow(g, textX, textW, y + 118, "TOTAL SCORE", String.valueOf(totalScore), Palette.HUD_ACCENT);
+        drawScoreRow(g, textX, textW, y + 20, "Normal Enemy", "+" + enemyPoints, Palette.HUD_TEXT);
+        drawScoreRow(g, textX, textW, y + 37, "Leviathan Boss", "+" + bossPoints, Palette.HUD_TEXT);
+        drawScoreRow(g, textX, textW, y + 54, "Bonus Nyawa", "+" + lifeBonus, Palette.HUD_TEXT);
+        drawScoreRow(g, textX, textW, y + 71, "Bonus Timer", "+" + timerBonus, Palette.HUD_TEXT);
+        PixelUi.drawDivider(g, textX, y + 79, textW);
+        drawScoreRow(g, textX, textW, y + 101, "TOTAL SCORE", String.valueOf(totalScore), Palette.HUD_ACCENT);
     }
 
     private void drawScoreRow(Graphics2D g, int x, int width, int y, String label, String value, Color color) {
@@ -650,11 +810,11 @@ public class ScreenRenderer {
         PixelUi.drawSubPanel(g, x, y, width, height,
                 Palette.UI_PANEL_SLOT, Palette.UI_BORDER_STEEL_LIGHT, Palette.UI_BORDER_STEEL_DARK);
         g.setColor(Palette.HUD_ACCENT);
-        drawText(g, "ACHIEVEMENT RONDE INI", SMALL_FONT, x + 14, y + 20);
+        drawText(g, "ACHIEVEMENT RONDE INI", SMALL_FONT, x + 14, y + 18);
         if (roundAchievements == null || roundAchievements.isEmpty()) {
-            sprites.drawAchievementIcon(g, null, false, x + 14, y + 32, UI_ICON_SCALE);
+            sprites.drawAchievementIcon(g, null, false, x + 14, y + 30, UI_ICON_SCALE);
             g.setColor(Palette.HUD_DIM);
-            drawText(g, "Tidak ada achievement baru di ronde ini", SMALL_FONT, x + 46, y + 48);
+            drawText(g, "Tidak ada achievement baru di ronde ini", SMALL_FONT, x + 46, y + 46);
             return;
         }
         int colWidth = (width - 28) / 2;
@@ -664,13 +824,13 @@ public class ScreenRenderer {
             int col = (i < leftCount) ? 0 : 1;
             int row = (col == 0) ? i : i - leftCount;
             int itemX = x + 14 + col * colWidth;
-            int itemY = y + 26 + row * 29;
+            int itemY = y + 24 + row * 26;
             Achievement ach = roundAchievements.get(i);
             PixelUi.drawSubPanel(g, itemX, itemY, socketSize, socketSize,
                     Palette.HUD_BACKGROUND, Palette.UI_BORDER_GOLD_LIGHT, Palette.UI_BORDER_GOLD_DARK);
             sprites.drawAchievementIcon(g, ach, true, itemX + 2, itemY + 2, UI_ICON_SCALE);
             g.setColor(Palette.HUD_TEXT);
-            drawText(g, ach.getTitle(), SMALL_FONT, itemX + socketSize + 8, itemY + 18);
+            drawText(g, ach.getTitle(), SMALL_FONT, itemX + socketSize + 8, itemY + 15);
         }
     }
 

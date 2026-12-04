@@ -17,6 +17,7 @@ import nangorblast.bomb.NormalBomb;
 import nangorblast.bomb.PumpedBomb;
 import nangorblast.bomb.RemoteBomb;
 import nangorblast.bonus.Achievement;
+import nangorblast.bonus.EasterEggManager;
 import nangorblast.bonus.HighScoreEntry;
 import nangorblast.bonus.Rank;
 import nangorblast.core.Game;
@@ -42,6 +43,9 @@ public class CliView implements GameView, MapMakerView {
 
     // Kode ANSI: pindahkan kursor ke pojok kiri atas, lalu hapus seluruh layar.
     public static final String CLEAR_SCREEN = "\u001b[H\u001b[2J";
+    public static final String RETRO_ANSI_GREEN = "\u001b[32m";
+    public static final String ANSI_RESET = "\u001b[0m";
+    public static final long BANNER_DURATION_NANOS = 2_000_000_000L;
     public static final char EXPLOSION_SYMBOL = '*';
     public static final char WARNING_SYMBOL = '!';
     public static final char NORMAL_BOMB_SYMBOL = 'o';
@@ -67,6 +71,14 @@ public class CliView implements GameView, MapMakerView {
     private int bossPoints;
     private int lifeBonus;
     private int timerBonus;
+    private final Object bannerLock;
+    private boolean retroMode;
+    private boolean onMainMenu;
+    private String menuTip;
+    private String activeBanner;
+    private long bannerExpiresAtNanos;
+    private String resultPrimaryMessage;
+    private String resultDelayedMessage;
 
     /**
      * Membuat tampilan CLI. Melempar IllegalArgumentException kalau terminal null (kontrak no. 15).
@@ -82,6 +94,14 @@ public class CliView implements GameView, MapMakerView {
         this.unlockedAchievements = new HashSet<>();
         this.lastRank = Rank.C;
         this.roundAchievements = new ArrayList<>();
+        this.bannerLock = new Object();
+        this.retroMode = false;
+        this.onMainMenu = false;
+        this.menuTip = null;
+        this.activeBanner = null;
+        this.bannerExpiresAtNanos = 0L;
+        this.resultPrimaryMessage = null;
+        this.resultDelayedMessage = null;
         symbols.put(IndestructibleBlock.class, MapLoader.INDESTRUCTIBLE);
         symbols.put(DestructibleBlock.class, MapLoader.DESTRUCTIBLE);
         symbols.put(ReinforcedBlock.class, MapLoader.REINFORCED);
@@ -97,15 +117,31 @@ public class CliView implements GameView, MapMakerView {
      */
     @Override
     public void showMenu() {
+        onMainMenu = true;
+        renderMainMenu(null);
+    }
+
+    private void renderMainMenu(String banner) {
         StringBuilder sb = new StringBuilder();
         sb.append(CLEAR_SCREEN);
-        sb.append("=== NANGOR BLAST: Blue Resort ===\n\n");
+        sb.append("=== NANGOR BLAST: Blue Resort");
+        if (retroMode) {
+            sb.append(" [RETRO]");
+        }
+        sb.append(" ===\n");
+        if (menuTip != null && !menuTip.isEmpty()) {
+            sb.append("Tips: ").append(menuTip).append('\n');
+        }
+        sb.append('\n');
         sb.append("1. Start Game\n");
         sb.append("2. Start Co-op\n");
         sb.append("3. Map Maker\n");
         sb.append("4. How to Play\n");
         sb.append("0. Exit\n\n");
         appendLeaderboard(sb);
+        if (banner != null && !banner.isEmpty()) {
+            sb.append("\n>>> ").append(banner).append(" <<<\n");
+        }
         sb.append("\nPilih menu (0-4): ");
         print(sb.toString());
     }
@@ -115,6 +151,7 @@ public class CliView implements GameView, MapMakerView {
      */
     @Override
     public void showHowToPlay() {
+        onMainMenu = false;
         StringBuilder sb = new StringBuilder();
         sb.append(CLEAR_SCREEN);
         sb.append("=== HOW TO PLAY ===\n\n");
@@ -147,6 +184,10 @@ public class CliView implements GameView, MapMakerView {
         StringBuilder sb = new StringBuilder();
         appendMap(sb, game);
         appendHud(sb, game);
+        String banner = readActiveBanner();
+        if (banner != null) {
+            sb.append(">>> ").append(banner).append(" <<<\n");
+        }
         return sb.toString();
     }
 
@@ -159,6 +200,7 @@ public class CliView implements GameView, MapMakerView {
         if (frame == null) {
             return;
         }
+        onMainMenu = false;
         print(CLEAR_SCREEN + frame);
     }
 
@@ -192,14 +234,22 @@ public class CliView implements GameView, MapMakerView {
         if (game == null) {
             return;
         }
+        onMainMenu = false;
         StringBuilder sb = new StringBuilder();
         sb.append(CLEAR_SCREEN);
         sb.append(buildFrame(game));
         sb.append('\n');
-        if (game.getGameState() == GameState.WIN) {
+        boolean win = game.getGameState() == GameState.WIN;
+        if (win) {
             sb.append("=== MENANG! Deeper berhasil keluar dari Blue Resort. ===\n");
         } else {
             sb.append("=== KALAH! ===\n");
+        }
+        if (resultPrimaryMessage != null && !resultPrimaryMessage.isEmpty()) {
+            sb.append(resultPrimaryMessage).append('\n');
+        }
+        if (resultDelayedMessage != null && !resultDelayedMessage.isEmpty()) {
+            sb.append(resultDelayedMessage).append('\n');
         }
         sb.append("Ranking    : ").append(lastRank).append('\n');
         sb.append("Enemy      : +").append(enemyPoints).append('\n');
@@ -212,6 +262,9 @@ public class CliView implements GameView, MapMakerView {
             for (Achievement achievement : roundAchievements) {
                 sb.append("- ").append(achievement.getTitle()).append('\n');
             }
+        }
+        if (win) {
+            appendCredits(sb);
         }
         sb.append("\n1. Main lagi\n");
         sb.append("2. Kembali ke menu\n");
@@ -244,6 +297,7 @@ public class CliView implements GameView, MapMakerView {
 
     @Override
     public void showNameInput(int score, int remainingSeconds, char[] letters, int cursorIndex) {
+        onMainMenu = false;
         StringBuilder sb = new StringBuilder();
         sb.append(CLEAR_SCREEN);
         sb.append("=== NEW HIGH SCORE! ===\n\n");
@@ -279,6 +333,57 @@ public class CliView implements GameView, MapMakerView {
         this.bossPoints = bossPoints;
         this.lifeBonus = lifeBonus;
         this.timerBonus = timerBonus;
+    }
+
+    @Override
+    public void setRetroMode(boolean enabled) {
+        this.retroMode = enabled;
+    }
+
+    @Override
+    public void setMenuTip(String tip) {
+        this.menuTip = tip;
+    }
+
+    @Override
+    public void showBannerText(String text, boolean bigShake) {
+        if (text == null || text.isEmpty()) {
+            return;
+        }
+        synchronized (bannerLock) {
+            activeBanner = text;
+            bannerExpiresAtNanos = System.nanoTime() + BANNER_DURATION_NANOS;
+        }
+        if (onMainMenu) {
+            renderMainMenu(text);
+        }
+    }
+
+    @Override
+    public void setResultMessage(String primaryMessage, String delayedMessage) {
+        this.resultPrimaryMessage = primaryMessage;
+        this.resultDelayedMessage = delayedMessage;
+    }
+
+    private String readActiveBanner() {
+        synchronized (bannerLock) {
+            if (activeBanner == null) {
+                return null;
+            }
+            if (System.nanoTime() >= bannerExpiresAtNanos) {
+                activeBanner = null;
+                return null;
+            }
+            return activeBanner;
+        }
+    }
+
+    private void appendCredits(StringBuilder sb) {
+        sb.append("\n--- KREDIT TIM K2-N ---\n");
+        for (String member : EasterEggManager.getCreditMembers()) {
+            sb.append(member).append('\n');
+        }
+        sb.append(EasterEggManager.CREDITS_CLOSING).append('\n');
     }
 
     private void appendLeaderboard(StringBuilder sb) {
@@ -317,6 +422,7 @@ public class CliView implements GameView, MapMakerView {
         if (editor == null) {
             return;
         }
+        onMainMenu = false;
         print(CLEAR_SCREEN + buildEditorScreen(editor, status, message));
     }
 
@@ -391,7 +497,11 @@ public class CliView implements GameView, MapMakerView {
      * Mencetak teks ke terminal lalu flush supaya langsung terlihat.
      */
     private void print(String text) {
-        terminal.writer().print(text);
+        if (retroMode) {
+            terminal.writer().print(RETRO_ANSI_GREEN + text + ANSI_RESET);
+        } else {
+            terminal.writer().print(text);
+        }
         terminal.flush();
     }
 

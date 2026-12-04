@@ -4,6 +4,8 @@ import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.awt.image.DataBufferInt;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -34,6 +36,8 @@ public class GamePanel extends JPanel {
     // Jeda timer animasi (milidetik), sekitar 30 frame per detik.
     public static final int ANIMATION_DELAY_MILLIS = 33;
     public static final double MILLIS_PER_SECOND = 1000.0;
+    // Jeda kemunculan teks lanjutan "NANI?!" di layar LOSE (detik).
+    public static final double RESULT_DELAY_SECONDS = 1.0;
 
     /**
      * Layar yang sedang ditampilkan panel.
@@ -52,6 +56,8 @@ public class GamePanel extends JPanel {
     private final ScreenEffects effects;
     private final AnimationState animation;
     private final Timer animationTimer;
+    // Buffer offscreen 672x552 untuk filter palet 4 warna Game Boy saat mode retro aktif.
+    private final BufferedImage retroBuffer;
     private Screen screen;
     // Snapshot terakhir yang digambar di layar GAME, PAUSE, NAME_INPUT, dan RESULT.
     private FrameSnapshot snapshot;
@@ -69,12 +75,19 @@ public class GamePanel extends JPanel {
     private int bossPoints;
     private int lifeBonus;
     private int timerBonus;
+    private boolean retroMode;
+    private String menuTip;
+    private String resultPrimaryMessage;
+    private String resultDelayedMessage;
+    private double resultElapsed;
+    private boolean resultDelayedTriggered;
 
     public GamePanel() {
         this.sprites = new SpriteRenderer();
         this.screens = new ScreenRenderer(sprites);
         this.effects = new ScreenEffects(sprites);
         this.animation = new AnimationState();
+        this.retroBuffer = new BufferedImage(PANEL_WIDTH, PANEL_HEIGHT, BufferedImage.TYPE_INT_RGB);
         this.screen = Screen.MENU;
         this.snapshot = null;
         this.errorMessage = null;
@@ -83,6 +96,12 @@ public class GamePanel extends JPanel {
         this.nameInputLetters = new char[] {'A', 'A', 'A'};
         this.resultRank = Rank.C;
         this.roundAchievements = new ArrayList<>();
+        this.retroMode = false;
+        this.menuTip = null;
+        this.resultPrimaryMessage = null;
+        this.resultDelayedMessage = null;
+        this.resultElapsed = 0.0;
+        this.resultDelayedTriggered = false;
         this.animationTimer = new Timer(ANIMATION_DELAY_MILLIS, e -> onAnimationTick());
         setPreferredSize(new Dimension(PANEL_WIDTH, PANEL_HEIGHT));
         setBackground(Palette.HUD_BACKGROUND);
@@ -97,7 +116,26 @@ public class GamePanel extends JPanel {
         double dt = ANIMATION_DELAY_MILLIS / MILLIS_PER_SECOND;
         animation.update(dt, snapshot);
         effects.update(dt);
+        if (screen == Screen.RESULT) {
+            resultElapsed += dt;
+            triggerResultPunchlineIfReady();
+        }
         repaint();
+    }
+
+    /**
+     * Memicu kilatan merah singkat dan goyangan layar ringan tepat sekali saat punchline "NANI?!" muncul.
+     */
+    private void triggerResultPunchlineIfReady() {
+        if (resultDelayedTriggered
+                || resultDelayedMessage == null
+                || resultDelayedMessage.isEmpty()
+                || resultElapsed < RESULT_DELAY_SECONDS) {
+            return;
+        }
+        resultDelayedTriggered = true;
+        effects.flash(Palette.DAMAGE_FLASH, ScreenEffects.NANI_FLASH_ALPHA, ScreenEffects.NANI_FLASH_SECONDS);
+        effects.shake(ScreenEffects.NANI_SHAKE_PIXELS, ScreenEffects.NANI_SHAKE_SECONDS);
     }
 
     /**
@@ -145,7 +183,10 @@ public class GamePanel extends JPanel {
 
     public void showResult(FrameSnapshot frame) {
         animation.observe(frame, effects);
+        effects.clearBigText();
         this.snapshot = frame;
+        this.resultElapsed = 0.0;
+        this.resultDelayedTriggered = false;
         changeScreen(Screen.RESULT);
     }
 
@@ -195,6 +236,39 @@ public class GamePanel extends JPanel {
         this.timerBonus = timerBonus;
     }
 
+    public void setRetroMode(boolean enabled) {
+        this.retroMode = enabled;
+        setBackground(enabled ? Palette.RETRO_DARKEST : Palette.HUD_BACKGROUND);
+        repaint();
+    }
+
+    public void setMenuTip(String tip) {
+        this.menuTip = tip;
+        if (screen == Screen.MENU) {
+            repaint();
+        }
+    }
+
+    public void showBannerText(String text, boolean bigShake) {
+        if (text == null || text.isEmpty()) {
+            return;
+        }
+        if (screen == Screen.MENU) {
+            this.errorMessage = null;
+        }
+        effects.showBannerText(text, bigShake ? Palette.LOGO_TOP : Palette.HUD_ACCENT);
+        if (bigShake) {
+            effects.shake(ScreenEffects.BIG_SHAKE_PIXELS, ScreenEffects.BIG_SHAKE_SECONDS);
+        }
+        repaint();
+    }
+
+    public void setResultMessage(String primaryMessage, String delayedMessage) {
+        this.resultPrimaryMessage = primaryMessage;
+        this.resultDelayedMessage = delayedMessage;
+        this.resultDelayedTriggered = false;
+    }
+
     /**
      * Mengganti layar. Pergantian ke layar lain memakai fade dari hitam, kecuali buka-tutup pause supaya
      * pemain tidak kehilangan pandangan ke map.
@@ -222,11 +296,35 @@ public class GamePanel extends JPanel {
         try {
             applyRenderingHints(g2);
             fitToPanel(g2);
-            drawScreen(g2);
-            effects.drawOverlay(g2, PANEL_WIDTH, PANEL_HEIGHT);
+            if (retroMode) {
+                renderRetroFrame(g2);
+            } else {
+                drawScreen(g2);
+                effects.drawOverlay(g2, PANEL_WIDTH, PANEL_HEIGHT);
+            }
         } finally {
             g2.dispose();
         }
+    }
+
+    /**
+     * Menggambar seluruh layar ke buffer offscreen, memetakan setiap piksel ke 4 warna retro Game Boy
+     * berdasarkan kecerahannya, lalu menampilkannya ke kanvas utama.
+     */
+    private void renderRetroFrame(Graphics2D target) {
+        Graphics2D bufferG = retroBuffer.createGraphics();
+        try {
+            applyRenderingHints(bufferG);
+            drawScreen(bufferG);
+            effects.drawOverlay(bufferG, PANEL_WIDTH, PANEL_HEIGHT);
+        } finally {
+            bufferG.dispose();
+        }
+        int[] pixels = ((DataBufferInt) retroBuffer.getRaster().getDataBuffer()).getData();
+        for (int i = 0; i < pixels.length; i++) {
+            pixels[i] = Palette.toRetroRgb(pixels[i]);
+        }
+        target.drawImage(retroBuffer, 0, 0, null);
     }
 
     /**
@@ -258,7 +356,7 @@ public class GamePanel extends JPanel {
         double time = animation.getTime();
         switch (screen) {
             case MENU:
-                screens.drawMenu(g2, PANEL_WIDTH, PANEL_HEIGHT, errorMessage, time, leaderboard);
+                screens.drawMenu(g2, PANEL_WIDTH, PANEL_HEIGHT, errorMessage, time, leaderboard, menuTip);
                 break;
             case HOW_TO_PLAY:
                 screens.drawHowToPlay(g2, PANEL_WIDTH, PANEL_HEIGHT, time, unlockedAchievements);
@@ -278,8 +376,14 @@ public class GamePanel extends JPanel {
             case RESULT:
                 drawGame(g2);
                 if (snapshot != null) {
+                    boolean showDelayed = resultElapsed >= RESULT_DELAY_SECONDS
+                            && resultDelayedMessage != null && !resultDelayedMessage.isEmpty();
+                    String delayed = showDelayed ? resultDelayedMessage : null;
+                    double delayedElapsed = showDelayed ? (resultElapsed - RESULT_DELAY_SECONDS) : 0.0;
                     screens.drawResult(g2, snapshot, PANEL_WIDTH, PANEL_HEIGHT, errorMessage,
-                            resultRank, roundAchievements, enemyPoints, bossPoints, lifeBonus, timerBonus, time);
+                            resultRank, roundAchievements, enemyPoints, bossPoints, lifeBonus, timerBonus,
+                            time, resultPrimaryMessage, delayed, delayedElapsed,
+                            effects.getShakeX(), effects.getShakeY());
                 }
                 break;
             default:

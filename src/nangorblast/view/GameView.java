@@ -48,4 +48,12 @@ public interface GameView {
 
     void setResultSummary(Rank rank, List<Achievement> roundAchievements,
             int enemyPoints, int bossPoints, int lifeBonus, int timerBonus);
+
+    void setRetroMode(boolean enabled);
+
+    void setMenuTip(String tip);
+
+    void showBannerText(String text, boolean bigShake);
+
+    void setResultMessage(String primaryMessage, String delayedMessage);
 }

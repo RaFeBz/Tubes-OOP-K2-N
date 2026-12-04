@@ -3,6 +3,7 @@ package nangorblast.controller;
 import nangorblast.audio.AudioManager;
 import nangorblast.bonus.Achievement;
 import nangorblast.bonus.AchievementTracker;
+import nangorblast.bonus.EasterEggManager;
 import nangorblast.bonus.HighScoreEntry;
 import nangorblast.bonus.Leaderboard;
 import nangorblast.bonus.Rank;
@@ -45,6 +46,7 @@ public class GameController {
     private MapMakerView mapMakerView;
     private final AchievementTracker achievements;
     private final Leaderboard leaderboard;
+    private final EasterEggManager easterEggs;
     // Engine sesi yang sedang berjalan, atau null kalau sedang di menu.
     private GameEngine engine;
 
@@ -60,6 +62,7 @@ public class GameController {
         this.audio = audio;
         this.achievements = new AchievementTracker();
         this.leaderboard = new Leaderboard();
+        this.easterEggs = new EasterEggManager();
         try {
             this.leaderboard.load();
         } catch (HighScoreException e) {
@@ -95,6 +98,8 @@ public class GameController {
             boolean exitChosen = false;
             while (!exitChosen) {
                 audio.playMenuMusic();
+                easterEggs.resetMenuBuffer();
+                view.setMenuTip(easterEggs.pickRandomTip());
                 view.setLeaderboard(leaderboard.getEntries());
                 view.showMenu();
                 exitChosen = handleMenuChoice();
@@ -109,18 +114,22 @@ public class GameController {
      */
     private boolean handleMenuChoice() throws InterruptedException {
         while (true) {
-            PlayerAction choice = waitForAction();
+            InputCommand cmd = waitForCommand();
+            PlayerAction choice = cmd.getAction();
             switch (choice) {
                 case MENU_1:
+                    easterEggs.resetMenuBuffer();
                     audio.playGameStart();
                     startGame(DEFAULT_MAP_PATH, Game.SINGLE_PLAYER_COUNT);
                     return false;
                 case MENU_2:
                     // Co-op lokal 2 player di satu keyboard (B04): P1 WASD, P2 IJKL.
+                    easterEggs.resetMenuBuffer();
                     audio.playGameStart();
                     startGame(DEFAULT_MAP_PATH, Game.CO_OP_PLAYER_COUNT);
                     return false;
                 case MENU_3:
+                    easterEggs.resetMenuBuffer();
                     if (mapMakerView == null) {
                         audio.playMenuError();
                         view.showError(FEATURE_NOT_AVAILABLE);
@@ -130,17 +139,43 @@ public class GameController {
                     runMapMaker();
                     return false;
                 case MENU_4:
+                    easterEggs.resetMenuBuffer();
                     audio.playMenuSelect();
                     showHowToPlay();
                     return false;
                 case MENU_0:
+                    easterEggs.resetMenuBuffer();
                     audio.playMenuSelect();
                     return true;
                 default:
-                    audio.playMenuError();
-                    view.showError(INVALID_CHOICE);
+                    handleMenuSecretCode(cmd);
                     break;
             }
+        }
+    }
+
+    /**
+     * Memeriksa input non-menu terhadap kode rahasia B08 (Konami Code dan Mode EXPLOSION).
+     * Selama tombol sedang membentuk awalan kode, pesan error tidak ditampilkan.
+     */
+    private void handleMenuSecretCode(InputCommand cmd) {
+        EasterEggManager.CodeResult result = easterEggs.recordMenuCommand(cmd);
+        if (result == EasterEggManager.CodeResult.RETRO_TOGGLED) {
+            boolean retro = easterEggs.isRetroMode();
+            view.setRetroMode(retro);
+            audio.playCoinSfx();
+            String banner = retro ? EasterEggManager.TEXT_RETRO_ON : EasterEggManager.TEXT_RETRO_OFF;
+            view.showBannerText(banner, false);
+        } else if (result == EasterEggManager.CodeResult.EXPLOSION_TOGGLED) {
+            boolean active = easterEggs.isExplosionMode();
+            audio.playExplosionModeSfx();
+            String banner = active
+                    ? EasterEggManager.TEXT_EXPLOSION_MODE_ON
+                    : EasterEggManager.TEXT_EXPLOSION_MODE_OFF;
+            view.showBannerText(banner, active);
+        } else if (result == EasterEggManager.CodeResult.NONE) {
+            audio.playMenuError();
+            view.showError(INVALID_CHOICE);
         }
     }
 
@@ -197,11 +232,13 @@ public class GameController {
         Game game = new Game(map, playerCount);
         game.initialize();
         game.setGameState(GameState.PLAYING);
-        // AudioManager dan AchievementTracker mendengar event Game baru ini. Restart memakai Game dan eventBus
-        // yang sama, jadi keduanya tetap terdaftar setelah restart.
+        // AudioManager, AchievementTracker, dan EasterEggManager mendengar event Game baru ini.
+        // Restart memakai Game dan eventBus yang sama, jadi ketiganya tetap terdaftar setelah restart.
         game.getEventBus().subscribe(audio);
         achievements.resetRound(game);
         game.getEventBus().subscribe(achievements);
+        easterEggs.resetRound(game);
+        game.getEventBus().subscribe(easterEggs);
         return game;
     }
 
@@ -223,12 +260,13 @@ public class GameController {
         try {
             while (true) {
                 Thread.sleep(POLL_INTERVAL_MILLIS);
-                GameState state = readStateAndObserveAudio();
+                GameState state = readStateAndObserve();
                 if (engine.takeMuteRequest()) {
                     audio.toggleMute();
                 }
                 audio.applyChanges();
                 drainAchievementToasts();
+                drainEasterEggBanners();
                 if (state == GameState.PAUSED && handlePauseChoice()) {
                     return false;
                 }
@@ -243,13 +281,15 @@ public class GameController {
     }
 
     /**
-     * Membaca gameState dan membiarkan AudioManager mencatat kondisi game, keduanya di dalam lock.
-     * AudioManager.observe tidak menyentuh sequencer, jadi lock tidak tertahan lama.
+     * Membaca gameState lalu membiarkan AudioManager dan EasterEggManager mencatat kondisi game di dalam lock.
+     * Keduanya tidak menyentuh sequencer atau view, jadi lock tidak tertahan lama.
      */
-    private GameState readStateAndObserveAudio() {
+    private GameState readStateAndObserve() {
         synchronized (engine.getLock()) {
-            audio.observe(engine.getGame());
-            return engine.getGame().getGameState();
+            Game current = engine.getGame();
+            audio.observe(current);
+            easterEggs.observe(current);
+            return current.getGameState();
         }
     }
 
@@ -277,6 +317,7 @@ public class GameController {
                     audio.playGameStart();
                     engine.restart();
                     achievements.resetRound(engine.getGame());
+                    easterEggs.resetRound(engine.getGame());
                     audio.startSession();
                     return false;
                 case MENU_3:
@@ -323,6 +364,9 @@ public class GameController {
                 achievements.getBossPoints(),
                 achievements.getLifeBonus(),
                 achievements.getTimerBonus());
+        view.setResultMessage(
+                easterEggs.getResultPrimaryMessage(game),
+                easterEggs.getResultDelayedMessage(game));
         view.showGameOver(game);
         while (true) {
             PlayerAction choice = waitForAction();
@@ -350,6 +394,17 @@ public class GameController {
             audio.playAchievementUnlock();
             view.showAchievementToast(unlocked);
             unlocked = achievements.pollToast();
+        }
+    }
+
+    /**
+     * Mengosongkan antrean teks spesial Easter Egg dan mengirimkannya ke view (di luar lock engine).
+     */
+    private void drainEasterEggBanners() {
+        EasterEggManager.BannerRequest request = easterEggs.pollBanner();
+        while (request != null) {
+            view.showBannerText(request.getText(), request.isBigShake());
+            request = easterEggs.pollBanner();
         }
     }
 
@@ -412,10 +467,17 @@ public class GameController {
 
     /**
      * Menunggu sampai ada tombol yang ditekan, lalu mengembalikan aksinya.
+     */
+    private PlayerAction waitForAction() throws InterruptedException {
+        return waitForCommand().getAction();
+    }
+
+    /**
+     * Menunggu sampai ada tombol yang ditekan, lalu mengembalikan InputCommand lengkap (termasuk indeks player).
      * Tombol yang tidak dikenal menghasilkan PlayerAction.NONE. Tombol M langsung menyalakan atau mematikan
      * suara (B06) lalu tetap menunggu tombol berikutnya, jadi M bisa dipakai di semua menu.
      */
-    private PlayerAction waitForAction() throws InterruptedException {
+    private InputCommand waitForCommand() throws InterruptedException {
         while (true) {
             InputCommand cmd = input.nextAction();
             if (cmd == null) {
@@ -423,7 +485,7 @@ public class GameController {
             } else if (cmd.getAction() == PlayerAction.TOGGLE_MUTE) {
                 audio.toggleMute();
             } else {
-                return cmd.getAction();
+                return cmd;
             }
         }
     }

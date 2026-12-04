@@ -62,6 +62,9 @@ public class AudioManager implements GameEventListener {
     public static final long PAUSE_CHIME_MICROS = 65_000;
     public static final long ACHIEVEMENT_NOTE_MICROS = 65_000;
     public static final long NAME_CONFIRM_MICROS = 85_000;
+    public static final long COIN_FIRST_MICROS = 70_000;
+    public static final long COIN_SECOND_MICROS = 220_000;
+    public static final long EXPLOSION_MODE_NOTE_MICROS = 65_000;
     public static final int PROGRAM_WOODBLOCK = 115;
     public static final int PROGRAM_GLOCKENSPIEL = 9;
     public static final int PROGRAM_SQUARE_LEAD = Song.PROGRAM_SQUARE_LEAD;
@@ -429,6 +432,39 @@ public class AudioManager implements GameEventListener {
             return;
         }
         playNotes(PROGRAM_GLOCKENSPIEL, "C5 G5 C6", NAME_CONFIRM_MICROS, EFFECT_VELOCITY);
+    }
+
+    /**
+     * Bunyi koin retro 2-not cerah (B5 lalu E6) saat Konami Code diaktifkan atau dimatikan (B08).
+     */
+    public synchronized void playCoinSfx() {
+        if (!available || muted) {
+            return;
+        }
+        long now = synthesizer.getMicrosecondPosition();
+        send(ShortMessage.PROGRAM_CHANGE, EFFECT_CHANNEL, PROGRAM_GLOCKENSPIEL, 0, now);
+        int first = Song.noteNumber("B5");
+        int second = Song.noteNumber("E6");
+        send(ShortMessage.NOTE_ON, EFFECT_CHANNEL, first, EFFECT_VELOCITY, now);
+        send(ShortMessage.NOTE_OFF, EFFECT_CHANNEL, first, 0, now + COIN_FIRST_MICROS);
+        send(ShortMessage.NOTE_ON, EFFECT_CHANNEL, second, EFFECT_VELOCITY, now + COIN_FIRST_MICROS);
+        send(ShortMessage.NOTE_OFF, EFFECT_CHANNEL, second, 0, now + COIN_FIRST_MICROS + COIN_SECOND_MICROS);
+    }
+
+    /**
+     * Efek bunyi dramatis singkat saat Mode EXPLOSION diaktifkan atau dimatikan (B08).
+     */
+    public synchronized void playExplosionModeSfx() {
+        if (!available || muted) {
+            return;
+        }
+        long now = synthesizer.getMicrosecondPosition();
+        playNotes(PROGRAM_SAW_LEAD, "C4 G4 C5 E5", EXPLOSION_MODE_NOTE_MICROS, EFFECT_VELOCITY);
+        long boomTime = now + 3 * EXPLOSION_MODE_NOTE_MICROS;
+        send(ShortMessage.NOTE_ON, Song.DRUM_CHANNEL, CRASH, EFFECT_VELOCITY, boomTime);
+        send(ShortMessage.NOTE_OFF, Song.DRUM_CHANNEL, CRASH, 0, boomTime + EFFECT_NOTE_MICROS);
+        send(ShortMessage.NOTE_ON, Song.DRUM_CHANNEL, Song.KICK, EFFECT_VELOCITY, boomTime);
+        send(ShortMessage.NOTE_OFF, Song.DRUM_CHANNEL, Song.KICK, 0, boomTime + EFFECT_NOTE_MICROS);
     }
 
     /**

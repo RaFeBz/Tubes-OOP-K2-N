@@ -186,13 +186,62 @@ public final class Palette {
     public static final Color ICE_CYAN = new Color(0x72EFDD);
     public static final Color ICE_DARK = new Color(0x2A9D8F);
 
-    // Palet retro (easter egg, tahap 5)
+    // Banner spesial 16-bit dan punchline NANI?! (B08)
+    public static final Color EXPLOSION_BURST_OUTER = new Color(0x9E1414);
+    public static final Color EXPLOSION_BURST_MID = new Color(0xF45B0A);
+    public static final Color EXPLOSION_BURST_CORE = new Color(0xFFE047);
+    public static final Color EXPLOSION_TEXT_TOP = new Color(0xFFF9C4);
+    public static final Color EXPLOSION_TEXT_MID = new Color(0xFF9F1C);
+    public static final Color EXPLOSION_TEXT_BOTTOM = new Color(0xD62828);
+    public static final Color EXPLOSION_SPARK = new Color(0xFFF3B0);
+    public static final Color EXPLOSION_FLASH = new Color(0xFF5A1F);
+    public static final Color BANNER_BOSS_BG = new Color(0x072A35);
+    public static final Color BANNER_PHASE2_BG = new Color(0x2A0B2E);
+    public static final Color BANNER_PHASE2_BORDER = new Color(0xC71F66);
+    public static final Color BANNER_PHASE2_LIGHT = new Color(0xFF5C8A);
+    public static final Color BANNER_PHASE2_DARK = new Color(0x6B0F38);
+    public static final Color BANNER_PHASE2_TEXT_TOP = new Color(0xFFE066);
+    public static final Color BANNER_PHASE2_TEXT_MID = new Color(0xFF4D6D);
+    public static final Color BANNER_PHASE2_TEXT_BOTTOM = new Color(0xC9184A);
+    public static final Color NANI_TEXT_TOP = new Color(0xFFF9C4);
+    public static final Color NANI_TEXT_MID = new Color(0xFFBE0B);
+    public static final Color NANI_TEXT_BOTTOM = new Color(0xFF2E2E);
+
+    // Palet retro Game Boy 4 warna (easter egg B08)
     public static final Color RETRO_DARKEST = new Color(0x0F380F);
     public static final Color RETRO_DARK = new Color(0x306230);
     public static final Color RETRO_LIGHT = new Color(0x8BAC0F);
     public static final Color RETRO_LIGHTEST = new Color(0x9BBC0F);
+    public static final int RETRO_DARKEST_RGB = RETRO_DARKEST.getRGB();
+    public static final int RETRO_DARK_RGB = RETRO_DARK.getRGB();
+    public static final int RETRO_LIGHT_RGB = RETRO_LIGHT.getRGB();
+    public static final int RETRO_LIGHTEST_RGB = RETRO_LIGHTEST.getRGB();
+    // Batas kecerahan (0..255) agar kontras lantai, rintangan, entitas, dan teks tetap terbaca di mode retro.
+    public static final int RETRO_THRESHOLD_DARK = 64;
+    public static final int RETRO_THRESHOLD_MID = 135;
+    public static final int RETRO_THRESHOLD_LIGHT = 205;
 
     private Palette() {
+    }
+
+    /**
+     * Memetakan satu piksel RGB ke salah satu dari 4 warna retro Game Boy berdasarkan kecerahan (luminance).
+     */
+    public static int toRetroRgb(int rgb) {
+        int red = (rgb >> 16) & 0xFF;
+        int green = (rgb >> 8) & 0xFF;
+        int blue = rgb & 0xFF;
+        int luminance = (77 * red + 150 * green + 29 * blue) >> 8;
+        if (luminance < RETRO_THRESHOLD_DARK) {
+            return RETRO_DARKEST_RGB;
+        }
+        if (luminance < RETRO_THRESHOLD_MID) {
+            return RETRO_DARK_RGB;
+        }
+        if (luminance < RETRO_THRESHOLD_LIGHT) {
+            return RETRO_LIGHT_RGB;
+        }
+        return RETRO_LIGHTEST_RGB;
     }
 
     /**
