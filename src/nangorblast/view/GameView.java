@@ -51,8 +51,6 @@ public interface GameView {
 
     void setRetroMode(boolean enabled);
 
-    void setMenuTip(String tip);
-
     void showBannerText(String text, boolean bigShake);
 
     void setResultMessage(String primaryMessage, String delayedMessage);

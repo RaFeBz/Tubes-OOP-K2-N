@@ -211,11 +211,6 @@ public class SwingView implements GameView {
     }
 
     @Override
-    public void setMenuTip(String tip) {
-        SwingUtilities.invokeLater(() -> panel.setMenuTip(tip));
-    }
-
-    @Override
     public void showBannerText(String text, boolean bigShake) {
         if (text == null || text.isEmpty()) {
             return;

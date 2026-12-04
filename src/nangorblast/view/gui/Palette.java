@@ -109,6 +109,11 @@ public final class Palette {
     public static final Color EXPLOSION_EDGE = new Color(0x5BC0EB);
     public static final Color WARNING = new Color(0xFF3B3B);
     public static final Color BUBBLE = new Color(0xBF, 0xEF, 0xFF, 220);
+    public static final Color TSUNAMI_DEEP = new Color(0x0A4B78);
+    public static final Color TSUNAMI_MID = new Color(0x00A8E8);
+    public static final Color TSUNAMI_CYAN = new Color(0x38F2FF);
+    public static final Color TSUNAMI_FOAM = new Color(0xF0FDFF);
+    public static final Color TSUNAMI_FLASH = new Color(0x38F2FF);
 
     // Power-up (koin emas)
     public static final Color POWER_UP_DARK = new Color(0xC99A2E);

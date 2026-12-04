@@ -69,6 +69,8 @@ public final class FrameSnapshot {
     private final List<Position> warningTiles;
     private final List<Position> attackTiles;
     private char attackStyle;
+    private boolean tsunamiActive;
+    private boolean tsunamiHorizontal;
     private final List<Position> bubbleTiles;
     private final List<PlayerInfo> players;
     private final BossInfo boss;
@@ -101,6 +103,8 @@ public final class FrameSnapshot {
         this.warningTiles = new ArrayList<>();
         this.attackTiles = new ArrayList<>();
         this.attackStyle = ATTACK_NONE;
+        this.tsunamiActive = false;
+        this.tsunamiHorizontal = true;
         this.bubbleTiles = new ArrayList<>();
         this.boss = copyEnemies(game.getEnemies());
         this.players = copyPlayers(game.getPlayers());
@@ -259,7 +263,38 @@ public final class FrameSnapshot {
         } else if (state == BossAttackState.ACTIVE) {
             attackTiles.addAll(locked);
             copyBubbles(bossEnemy);
+            detectTsunamiFromLockedTiles();
             attackStyle = chooseAttackStyle();
+        }
+    }
+
+    /**
+     * Mendeteksi Tsunami dan arahnya (baris horizontal atau kolom vertikal) langsung dari lockedTiles
+     * tanpa mengubah BossEnemy. Tsunami selalu mencakup satu atau dua baris/kolom penuh di dalam map.
+     */
+    private void detectTsunamiFromLockedTiles() {
+        if (attackTiles.isEmpty() || width <= 0 || height <= 0) {
+            return;
+        }
+        int minX = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE;
+        int minY = Integer.MAX_VALUE;
+        int maxY = Integer.MIN_VALUE;
+        for (Position p : attackTiles) {
+            minX = Math.min(minX, p.getX());
+            maxX = Math.max(maxX, p.getX());
+            minY = Math.min(minY, p.getY());
+            maxY = Math.max(maxY, p.getY());
+        }
+        boolean fullRows = minX == 0 && maxX == width - 1
+                && (maxY - minY) <= 1
+                && attackTiles.size() == (maxY - minY + 1) * width;
+        boolean fullCols = minY == 0 && maxY == height - 1
+                && (maxX - minX) <= 1
+                && attackTiles.size() == (maxX - minX + 1) * height;
+        if (fullRows || fullCols) {
+            tsunamiActive = true;
+            tsunamiHorizontal = fullRows;
         }
     }
 
@@ -279,17 +314,15 @@ public final class FrameSnapshot {
     }
 
     /**
-     * Menebak bentuk serangan tanpa getter baru:
-     * - ada gelembung aktif: Bubble Attack, lintasannya digambar sebagai jejak (ATTACK_TRAIL);
-     * - tile banyak (minimal WAVE_MIN_TILES): Tsunami, digambar sebagai gelombang (ATTACK_WAVE);
-     * - selain itu: Tail Splash atau Angler Smash, digambar sebagai cipratan (ATTACK_SPLASH).
+     * Memilih gaya tampilan serangan boss aktif: Tsunami memakai ATTACK_WAVE, Bubble Attack memakai
+     * ATTACK_TRAIL, dan Tail Splash / Angler Smash memakai ATTACK_SPLASH.
      */
     private char chooseAttackStyle() {
+        if (tsunamiActive) {
+            return ATTACK_WAVE;
+        }
         if (!bubbleTiles.isEmpty()) {
             return ATTACK_TRAIL;
-        }
-        if (attackTiles.size() >= WAVE_MIN_TILES) {
-            return ATTACK_WAVE;
         }
         return ATTACK_SPLASH;
     }
@@ -375,6 +408,14 @@ public final class FrameSnapshot {
 
     public char getAttackStyle() {
         return attackStyle;
+    }
+
+    public boolean isTsunamiActive() {
+        return tsunamiActive;
+    }
+
+    public boolean isTsunamiHorizontal() {
+        return tsunamiHorizontal;
     }
 
     public List<Position> getBubbleTiles() {

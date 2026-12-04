@@ -43,6 +43,10 @@ public class SpriteRenderer {
     // Fuse di bawah angka ini membuat bomb berdenyut lebih cepat (tanda hampir meledak).
     public static final double FUSE_WARNING_SECONDS = 1.0;
     public static final double REMOTE_BLINK_SECONDS = 0.5;
+    public static final double TSUNAMI_FLOW_SPEED = 24.0;
+    public static final int TSUNAMI_BASE_ALPHA = 225;
+    public static final int TSUNAMI_EDGE_GLOW_ALPHA = 235;
+    public static final int TSUNAMI_SPRAY_COUNT = 3;
 
     private final SpriteLibrary library;
 
@@ -253,12 +257,7 @@ public class SpriteRenderer {
      */
     public void drawAttack(Graphics2D g, char style, int px, int py, double time) {
         if (style == FrameSnapshot.ATTACK_WAVE) {
-            g.setColor(Palette.withAlpha(Palette.WATER_DARK, 200));
-            g.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-            int crest = (int) (time * TILE_SIZE * 2) % TILE_SIZE;
-            g.setColor(Palette.withAlpha(Palette.WHITE, 220));
-            g.fillRect(px, py + crest, TILE_SIZE, SCALE);
-            g.fillRect(px, py + (crest + TILE_SIZE / 2) % TILE_SIZE, TILE_SIZE, SCALE);
+            drawTsunami(g, px, py, px / TILE_SIZE, py / TILE_SIZE, true, true, true, time);
         } else if (style == FrameSnapshot.ATTACK_SPLASH) {
             g.setColor(Palette.withAlpha(Palette.EXPLOSION_EDGE, 190));
             g.fillRect(px, py, TILE_SIZE, TILE_SIZE);
@@ -273,6 +272,135 @@ public class SpriteRenderer {
             g.setColor(Palette.withAlpha(Palette.BUBBLE, 120));
             g.fillOval(px + TILE_SIZE / 2 - SCALE, py + TILE_SIZE / 2 - SCALE, SCALE * 2, SCALE * 2);
         }
+    }
+
+    /**
+     * Menggambar satu tile ombak Tsunami bergaya pixel-art 16-bit yang hidup dan menyambung antar tile:
+     * 3 lapis arus bergelombang cepat (biru dalam, cyan elektrik, puncak busa putih) mengikuti arah
+     * jalur (horizontal atau vertikal), ditambah highlight cyan dan percikan buih di tepi luar jalur.
+     */
+    public void drawTsunami(Graphics2D g, int px, int py, int tileX, int tileY,
+            boolean horizontal, boolean edgeStart, boolean edgeEnd, double time) {
+        int grid = SpriteLibrary.SIZE;
+        int flowBase = (horizontal ? tileX : tileY) * grid;
+        int crossBase = (horizontal ? tileY : tileX) * grid;
+        double flowShift = time * TSUNAMI_FLOW_SPEED;
+
+        // Lapis 1: dasar biru samudra dalam menutup penuh area bahaya.
+        g.setColor(Palette.withAlpha(Palette.TSUNAMI_DEEP, TSUNAMI_BASE_ALPHA));
+        g.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+
+        // Lapis 2 dan 3: arus biru terang, pita cyan elektrik bergelombang, dan puncak busa putih berkilau.
+        for (int u = 0; u < grid; u++) {
+            double globalU = flowBase + u;
+            double swellPhase = globalU * 0.34 - flowShift * 0.55;
+            double midPhase = globalU * 0.46 - flowShift * 0.85 + crossBase * 0.25;
+            double crestPhase = globalU * 0.58 - flowShift * 1.15;
+
+            int midBand = 4 + (int) Math.round(Math.sin(swellPhase) * 2.0);
+            drawOrientedRun(g, px, py, horizontal, u, midBand, 8, Palette.withAlpha(Palette.TSUNAMI_MID, 215));
+
+            int ribbon1 = clampGrid(3 + (int) Math.round(Math.sin(midPhase) * 1.6), grid - 2);
+            int ribbon2 = clampGrid(8 + (int) Math.round(Math.sin(crestPhase + 1.4) * 2.1), grid - 2);
+            int ribbon3 = clampGrid(12 + (int) Math.round(Math.sin(swellPhase + 2.8) * 1.5), grid - 2);
+            drawOrientedRun(g, px, py, horizontal, u, ribbon1, 2, Palette.TSUNAMI_CYAN);
+            drawOrientedRun(g, px, py, horizontal, u, ribbon2, 2, Palette.TSUNAMI_CYAN);
+            drawOrientedRun(g, px, py, horizontal, u, ribbon3, 2, Palette.TSUNAMI_CYAN);
+
+            if (Math.cos(crestPhase + 1.4) > 0.15) {
+                drawOrientedPixel(g, px, py, horizontal, u, ribbon2, Palette.TSUNAMI_FOAM);
+                if (Math.cos(crestPhase + 1.4) > 0.65) {
+                    drawOrientedPixel(g, px, py, horizontal, u, Math.max(0, ribbon2 - 1), Palette.WHITE);
+                }
+            }
+            if (Math.cos(midPhase) > 0.35) {
+                drawOrientedPixel(g, px, py, horizontal, u, ribbon1, Palette.TSUNAMI_FOAM);
+            }
+            if (Math.cos(swellPhase + 2.8) > 0.35) {
+                drawOrientedPixel(g, px, py, horizontal, u, ribbon3 + 1, Palette.TSUNAMI_FOAM);
+            }
+
+            // Garis buih putih melesat cepat di sepanjang arus.
+            int streakPos = ((int) Math.floor(globalU - flowShift * 1.35)) % 7;
+            if (streakPos < 0) {
+                streakPos += 7;
+            }
+            if (streakPos == 0) {
+                int streakV = 2 + Math.abs((flowBase / grid + u * 3) % (grid - 4));
+                drawOrientedPixel(g, px, py, horizontal, u, streakV, Palette.WHITE);
+            }
+        }
+
+        // Highlight cahaya cyan dan partikel percikan buih di sepanjang tepi luar jalur Tsunami.
+        int edgeAlpha = 185 + (int) (50 * (0.5 + 0.5 * Math.sin(time * WARNING_PULSE_SPEED)));
+        Color edgeGlow = Palette.withAlpha(Palette.TSUNAMI_CYAN, Math.min(TSUNAMI_EDGE_GLOW_ALPHA, edgeAlpha));
+        Color edgeCore = Palette.withAlpha(Palette.TSUNAMI_FOAM, edgeAlpha);
+        if (edgeStart) {
+            drawTsunamiEdge(g, px, py, horizontal, true, flowBase, time, edgeGlow, edgeCore);
+        }
+        if (edgeEnd) {
+            drawTsunamiEdge(g, px, py, horizontal, false, flowBase, time, edgeGlow, edgeCore);
+        }
+    }
+
+    private void drawTsunamiEdge(Graphics2D g, int px, int py, boolean horizontal, boolean startSide,
+            int flowBase, double time, Color glowColor, Color foamColor) {
+        int grid = SpriteLibrary.SIZE;
+        int edgeV = startSide ? 0 : grid - 1;
+        int innerV = startSide ? 1 : grid - 2;
+        int outerV = startSide ? -1 : grid;
+
+        if (horizontal) {
+            g.setColor(glowColor);
+            g.fillRect(px, py + edgeV * SCALE, TILE_SIZE, SCALE);
+            g.setColor(Palette.withAlpha(Palette.TSUNAMI_CYAN, 110));
+            g.fillRect(px, py + innerV * SCALE, TILE_SIZE, SCALE);
+        } else {
+            g.setColor(glowColor);
+            g.fillRect(px + edgeV * SCALE, py, SCALE, TILE_SIZE);
+            g.setColor(Palette.withAlpha(Palette.TSUNAMI_CYAN, 110));
+            g.fillRect(px + innerV * SCALE, py, SCALE, TILE_SIZE);
+        }
+
+        for (int i = 0; i < TSUNAMI_SPRAY_COUNT; i++) {
+            double cycle = (time * 3.8 + i * 0.37 + (flowBase * 0.11)) % 1.0;
+            int u = ((int) Math.floor(cycle * grid + i * 5)) % grid;
+            boolean highHop = Math.sin(cycle * Math.PI) > 0.45;
+            int dropV = highHop ? outerV : edgeV;
+            drawOrientedPixel(g, px, py, horizontal, u, dropV, highHop ? Palette.WHITE : foamColor);
+            if (highHop && u + 1 < grid) {
+                drawOrientedPixel(g, px, py, horizontal, u + 1, edgeV, foamColor);
+            }
+        }
+    }
+
+    private void drawOrientedRun(Graphics2D g, int px, int py, boolean horizontal,
+            int u, int vStart, int thickness, Color color) {
+        int grid = SpriteLibrary.SIZE;
+        int clampedStart = Math.max(0, Math.min(grid - 1, vStart));
+        int clampedLen = Math.min(thickness, grid - clampedStart);
+        if (clampedLen <= 0) {
+            return;
+        }
+        g.setColor(color);
+        if (horizontal) {
+            g.fillRect(px + u * SCALE, py + clampedStart * SCALE, SCALE, clampedLen * SCALE);
+        } else {
+            g.fillRect(px + clampedStart * SCALE, py + u * SCALE, clampedLen * SCALE, SCALE);
+        }
+    }
+
+    private void drawOrientedPixel(Graphics2D g, int px, int py, boolean horizontal, int u, int v, Color color) {
+        g.setColor(color);
+        if (horizontal) {
+            g.fillRect(px + u * SCALE, py + v * SCALE, SCALE, SCALE);
+        } else {
+            g.fillRect(px + v * SCALE, py + u * SCALE, SCALE, SCALE);
+        }
+    }
+
+    private static int clampGrid(int value, int max) {
+        return Math.max(0, Math.min(max, value));
     }
 
     /**

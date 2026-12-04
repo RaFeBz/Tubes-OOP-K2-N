@@ -72,8 +72,6 @@ public class ScreenRenderer {
     public static final int RESULT_BOX_WIDTH = 524;
     public static final int RESULT_BOX_HEIGHT = 492;
     public static final int RESULT_BOX_Y = 18;
-    public static final int MENU_TIP_HEIGHT = 38;
-    public static final int MENU_TIP_Y = 486;
     public static final int RESULT_MESSAGE_MAX_WIDTH = 386;
     public static final int RANK_BADGE_SIZE = 82;
     public static final int LEGEND_COLUMN_WIDTH = 88;
@@ -137,7 +135,7 @@ public class ScreenRenderer {
      * Deeper dan musuh di sisi kiri-kanan, panel MENU dengan keycap 3D, serta TOP 5 LEADERBOARD.
      */
     public void drawMenu(Graphics2D g, int width, int height, String error, double time,
-            List<HighScoreEntry> leaderboard, String menuTip) {
+            List<HighScoreEntry> leaderboard) {
         drawSeaBackground(g, width, height);
         drawWaves(g, width, height, time);
         drawRisingBubbles(g, width, height, time);
@@ -160,57 +158,7 @@ public class ScreenRenderer {
         drawLeaderboardPanel(g, rightX, MENU_PANEL_Y, LEADERBOARD_BOX_WIDTH, MENU_PANEL_HEIGHT, leaderboard);
 
         drawErrorBanner(g, error, width, MENU_PANEL_Y + MENU_PANEL_HEIGHT + 10);
-        drawMenuTipBox(g, menuTip, leftX, MENU_TIP_Y, totalWidth, MENU_TIP_HEIGHT);
         drawShadowedCentered(g, "K2-N  |  IF2010 2026", SMALL_FONT, Palette.HUD_TEXT, width, height - 10);
-    }
-
-    private void drawMenuTipBox(Graphics2D g, String tip, int x, int y, int width, int height) {
-        if (tip == null || tip.isEmpty()) {
-            return;
-        }
-        PixelUi.drawSubPanel(g, x, y, width, height,
-                Palette.UI_PANEL_SLOT, Palette.UI_BORDER_STEEL_LIGHT, Palette.UI_BORDER_STEEL_DARK);
-        String fullText = "TIPS: " + tip;
-        g.setFont(TIP_FONT);
-        FontMetrics metrics = g.getFontMetrics();
-        int maxTextWidth = width - 24;
-        if (metrics.stringWidth(fullText) <= maxTextWidth) {
-            g.setColor(Palette.HUD_ACCENT);
-            drawCenteredIn(g, fullText, TIP_FONT, x, width, y + 23);
-            return;
-        }
-        String[] twoLines = splitIntoTwoLines(fullText, metrics, maxTextWidth);
-        g.setColor(Palette.HUD_ACCENT);
-        drawCenteredIn(g, twoLines[0], TIP_FONT, x, width, y + 16);
-        g.setColor(Palette.HUD_TEXT);
-        drawCenteredIn(g, twoLines[1], TIP_FONT, x, width, y + 30);
-    }
-
-    private String[] splitIntoTwoLines(String text, FontMetrics metrics, int maxWidth) {
-        String[] words = text.split(" ");
-        StringBuilder first = new StringBuilder();
-        StringBuilder second = new StringBuilder();
-        boolean onSecond = false;
-        for (String word : words) {
-            if (!onSecond) {
-                String candidate = first.length() == 0 ? word : first + " " + word;
-                if (metrics.stringWidth(candidate) <= maxWidth || first.length() == 0) {
-                    if (first.length() > 0) {
-                        first.append(' ');
-                    }
-                    first.append(word);
-                } else {
-                    onSecond = true;
-                    second.append(word);
-                }
-            } else {
-                if (second.length() > 0) {
-                    second.append(' ');
-                }
-                second.append(word);
-            }
-        }
-        return new String[] {first.toString(), second.toString()};
     }
 
     private void drawTitleCast(Graphics2D g, int width, double time) {

@@ -1,12 +1,17 @@
 package nangorblast.controller;
 
+import java.util.List;
+
 import nangorblast.core.Game;
 import nangorblast.core.GameLogger;
 import nangorblast.core.GameState;
+import nangorblast.core.Position;
+import nangorblast.entity.Player;
 import nangorblast.input.InputCommand;
 import nangorblast.input.InputHandler;
-import nangorblast.input.RepeatableInput;
 import nangorblast.input.PlayerAction;
+import nangorblast.input.RepeatableInput;
+import nangorblast.input.SwingInputHandler;
 import nangorblast.view.GameView;
 
 /**
@@ -21,6 +26,8 @@ public class GameEngine {
     public static final String RENDER_THREAD_NAME = "render-loop";
     // Jeda tidur setiap loop dalam milidetik (sekitar 20 siklus per detik).
     public static final long LOOP_INTERVAL_MILLIS = 50;
+    // Jeda render-loop sekitar 40 FPS agar perpindahan posisi player segera terlihat di layar.
+    public static final long RENDER_INTERVAL_MILLIS = 25;
     // Jeda khusus input-loop, lebih pendek supaya tombol terasa responsif.
     public static final long INPUT_INTERVAL_MILLIS = 10;
     public static final double NANOS_PER_SECOND = 1_000_000_000.0;
@@ -283,14 +290,40 @@ public class GameEngine {
             if (action == PlayerAction.NONE) {
                 return true;
             }
+            boolean moveAction = isMoveAction(action);
+            boolean moved = false;
+            boolean stillPlaying;
             synchronized (lock) {
                 if (action == PlayerAction.TOGGLE_MUTE) {
                     muteRequested = !muteRequested;
                     return game.getGameState() == GameState.PLAYING;
                 }
+                Position before = moveAction ? getPlayerPosition(cmd.getPlayerIndex()) : null;
                 game.handleCommand(cmd);
-                return game.getGameState() == GameState.PLAYING;
+                if (before != null) {
+                    Position after = getPlayerPosition(cmd.getPlayerIndex());
+                    moved = after != null && !before.equals(after);
+                }
+                stillPlaying = game.getGameState() == GameState.PLAYING;
             }
+            if (moveAction && moved && input instanceof SwingInputHandler) {
+                ((SwingInputHandler) input).notifyMoveExecuted(cmd.getPlayerIndex(), action, true);
+            }
+            return stillPlaying;
+        }
+
+        private boolean isMoveAction(PlayerAction action) {
+            return action == PlayerAction.MOVE_UP || action == PlayerAction.MOVE_DOWN
+                    || action == PlayerAction.MOVE_LEFT || action == PlayerAction.MOVE_RIGHT;
+        }
+
+        private Position getPlayerPosition(int playerIndex) {
+            List<Player> players = game.getPlayers();
+            if (players == null || playerIndex < 0 || playerIndex >= players.size()) {
+                return null;
+            }
+            Player player = players.get(playerIndex);
+            return player != null ? player.getPosition() : null;
         }
     }
 
@@ -406,7 +439,7 @@ public class GameEngine {
                 if (showPauseMenu) {
                     view.showPauseMenu();
                 }
-                if (!sleepOneTick(LOOP_INTERVAL_MILLIS)) {
+                if (!sleepOneTick(RENDER_INTERVAL_MILLIS)) {
                     return;
                 }
             }
