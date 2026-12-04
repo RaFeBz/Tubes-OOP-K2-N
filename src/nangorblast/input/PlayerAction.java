@@ -22,5 +22,13 @@ public enum PlayerAction {
     MENU_2,
     MENU_3,
     MENU_4,
+    MENU_5,
+    MENU_6,
+    // Navigasi kursor seragam di layar menu GUI (Panah dan Enter/Space). Diabaikan saat gameplay PLAYING.
+    MENU_UP,
+    MENU_DOWN,
+    MENU_LEFT,
+    MENU_RIGHT,
+    MENU_CONFIRM,
     NONE
 }

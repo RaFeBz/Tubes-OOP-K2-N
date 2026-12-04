@@ -1,6 +1,10 @@
 package nangorblast.controller;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import nangorblast.audio.AudioManager;
+import nangorblast.audio.Song;
 import nangorblast.bonus.Achievement;
 import nangorblast.bonus.AchievementTracker;
 import nangorblast.bonus.EasterEggManager;
@@ -18,6 +22,7 @@ import nangorblast.input.PlayerAction;
 import nangorblast.map.GameMap;
 import nangorblast.map.MapLoader;
 import nangorblast.map.MapValidator;
+import nangorblast.mapmaker.MapCatalog;
 import nangorblast.view.GameView;
 import nangorblast.view.MapMakerView;
 import nangorblast.view.MapSelectionView;
@@ -38,6 +43,26 @@ public class GameController {
     public static final String PRESS_ANY_KEY = "Tekan tombol apa saja untuk kembali ke menu.";
     private static final char FIRST_LETTER = 'A';
     private static final int ALPHABET_SIZE = 26;
+    private static final PlayerAction[] MAIN_MENU_ACTIONS = {
+        PlayerAction.MENU_1,
+        PlayerAction.MENU_2,
+        PlayerAction.MENU_3,
+        PlayerAction.MENU_4,
+        PlayerAction.MENU_5,
+        PlayerAction.MENU_6,
+        PlayerAction.MENU_0
+    };
+    private static final PlayerAction[] PAUSE_MENU_ACTIONS = {
+        PlayerAction.MENU_1,
+        PlayerAction.MENU_2,
+        PlayerAction.MENU_3
+    };
+    private static final PlayerAction[] RESULT_MENU_ACTIONS = {
+        PlayerAction.MENU_1,
+        PlayerAction.MENU_2
+    };
+    private static final int EXIT_CONFIRM_CANCEL = 0;
+    private static final int EXIT_CONFIRM_QUIT = 1;
 
     private final GameView view;
     private final InputHandler input;
@@ -50,6 +75,10 @@ public class GameController {
     private final AchievementTracker achievements;
     private final Leaderboard leaderboard;
     private final EasterEggManager easterEggs;
+    // Indeks sorotan kursor menu utama (0..6 sesuai MAIN_MENU_ACTIONS).
+    private int menuCursor;
+    // Kunci map yang sedang dimainkan untuk penyimpanan leaderboard per map.
+    private String currentMapKey;
     // Engine sesi yang sedang berjalan, atau null kalau sedang di menu.
     private GameEngine engine;
 
@@ -71,6 +100,8 @@ public class GameController {
         } catch (HighScoreException e) {
             GameLogger.getInstance().error("Leaderboard gagal dimuat", e);
         }
+        this.menuCursor = 0;
+        this.currentMapKey = Leaderboard.DEFAULT_MAP_KEY;
         this.engine = null;
         this.mapMakerView = null;
         this.mapSelectionView = null;
@@ -111,7 +142,9 @@ public class GameController {
             while (!exitChosen) {
                 audio.playMenuMusic();
                 easterEggs.resetMenuBuffer();
+                view.setMuted(audio.isMuted());
                 view.setLeaderboard(leaderboard.getEntries());
+                view.setMenuCursor(menuCursor);
                 view.showMenu();
                 exitChosen = handleMenuChoice();
             }
@@ -122,22 +155,51 @@ public class GameController {
 
     /**
      * Membaca satu pilihan menu utama yang valid lalu menjalankannya. Mengembalikan true kalau pemain memilih Exit.
+     * Mendukung tombol angka 0-6, navigasi kursor W/S atau Panah + Enter/Space, serta kode rahasia B08
+     * (Konami Code dan Mode EXPLOSION) tanpa pernah memunculkan pesan error untuk tombol navigasi.
      */
     private boolean handleMenuChoice() throws InterruptedException {
         while (true) {
             InputCommand cmd = waitForCommand();
             PlayerAction choice = cmd.getAction();
+            if (choice == PlayerAction.MENU_UP) {
+                moveMenuCursor(-1);
+                audio.playMenuSelect();
+                continue;
+            }
+            if (choice == PlayerAction.MENU_DOWN) {
+                moveMenuCursor(1);
+                audio.playMenuSelect();
+                continue;
+            }
+            if (choice == PlayerAction.MENU_LEFT || choice == PlayerAction.MENU_RIGHT) {
+                continue;
+            }
+            if (choice == PlayerAction.MOVE_UP && cmd.getPlayerIndex() == InputCommand.PLAYER_ONE) {
+                handleMenuDirectionalKey(cmd, -1);
+                continue;
+            }
+            if (choice == PlayerAction.MOVE_DOWN && cmd.getPlayerIndex() == InputCommand.PLAYER_ONE) {
+                handleMenuDirectionalKey(cmd, 1);
+                continue;
+            }
+            if (choice == PlayerAction.MENU_CONFIRM) {
+                choice = MAIN_MENU_ACTIONS[menuCursor];
+            }
             switch (choice) {
                 case MENU_1:
+                    menuCursor = 0;
                     easterEggs.resetMenuBuffer();
                     startChosenMap(Game.SINGLE_PLAYER_COUNT);
                     return false;
                 case MENU_2:
                     // Co-op lokal 2 player di satu keyboard (B04): P1 WASD, P2 IJKL.
+                    menuCursor = 1;
                     easterEggs.resetMenuBuffer();
                     startChosenMap(Game.CO_OP_PLAYER_COUNT);
                     return false;
                 case MENU_3:
+                    menuCursor = 2;
                     easterEggs.resetMenuBuffer();
                     if (mapMakerView == null) {
                         audio.playMenuError();
@@ -148,14 +210,29 @@ public class GameController {
                     runMapMaker();
                     return false;
                 case MENU_4:
+                    menuCursor = 3;
                     easterEggs.resetMenuBuffer();
                     audio.playMenuSelect();
                     showHowToPlay();
                     return false;
-                case MENU_0:
+                case MENU_5:
+                    menuCursor = 4;
                     easterEggs.resetMenuBuffer();
                     audio.playMenuSelect();
-                    return true;
+                    showLeaderboardScreen();
+                    return false;
+                case MENU_6:
+                    menuCursor = 5;
+                    easterEggs.resetMenuBuffer();
+                    audio.playMenuSelect();
+                    showAchievementsScreen();
+                    return false;
+                case MENU_0:
+                    menuCursor = 6;
+                    view.setMenuCursor(menuCursor);
+                    easterEggs.resetMenuBuffer();
+                    audio.playMenuSelect();
+                    return confirmExit();
                 default:
                     handleMenuSecretCode(cmd);
                     break;
@@ -164,27 +241,108 @@ public class GameController {
     }
 
     /**
+     * Menampilkan modal konfirmasi keluar dengan fokus default di Batal (0) agar salah tekan Enter/Space
+     * tidak langsung menutup game. Esc, 0, dan 1 selalu membatalkan; 2 atau konfirmasi di Keluar (1) keluar.
+     */
+    private boolean confirmExit() throws InterruptedException {
+        int selectedIndex = EXIT_CONFIRM_CANCEL;
+        view.showExitConfirm(selectedIndex);
+        while (true) {
+            InputCommand cmd = waitForCommand();
+            PlayerAction action = cmd.getAction();
+            boolean toggleOption = action == PlayerAction.MENU_LEFT
+                    || action == PlayerAction.MENU_RIGHT
+                    || action == PlayerAction.MENU_UP
+                    || action == PlayerAction.MENU_DOWN
+                    || (cmd.getPlayerIndex() == InputCommand.PLAYER_ONE
+                            && (action == PlayerAction.MOVE_LEFT
+                                    || action == PlayerAction.MOVE_RIGHT
+                                    || action == PlayerAction.MOVE_UP
+                                    || action == PlayerAction.MOVE_DOWN));
+            if (toggleOption) {
+                selectedIndex = (selectedIndex == EXIT_CONFIRM_CANCEL)
+                        ? EXIT_CONFIRM_QUIT
+                        : EXIT_CONFIRM_CANCEL;
+                audio.playMenuSelect();
+                view.showExitConfirm(selectedIndex);
+                continue;
+            }
+            if (action == PlayerAction.MENU_CONFIRM) {
+                audio.playMenuSelect();
+                return selectedIndex == EXIT_CONFIRM_QUIT;
+            }
+            if (action == PlayerAction.PAUSE || action == PlayerAction.MENU_0 || action == PlayerAction.MENU_1) {
+                audio.playMenuSelect();
+                return false;
+            }
+            if (action == PlayerAction.MENU_2) {
+                audio.playMenuSelect();
+                return true;
+            }
+        }
+    }
+
+    /**
+     * Menangani tombol W/S di menu utama: tetap diteruskan ke EasterEggManager agar Konami Code dan
+     * EXPLOSION tetap terdeteksi 100%, sekaligus menggeser kursor menu tanpa memunculkan pesan error.
+     */
+    private void handleMenuDirectionalKey(InputCommand cmd, int delta) {
+        EasterEggManager.CodeResult result = easterEggs.recordMenuCommand(cmd);
+        moveMenuCursor(delta);
+        if (result == EasterEggManager.CodeResult.RETRO_TOGGLED
+                || result == EasterEggManager.CodeResult.EXPLOSION_TOGGLED) {
+            applyEasterEggToggle(result);
+        } else {
+            audio.playMenuSelect();
+        }
+    }
+
+    private void moveMenuCursor(int delta) {
+        menuCursor = wrapIndex(menuCursor + delta, MAIN_MENU_ACTIONS.length);
+        view.setMenuCursor(menuCursor);
+    }
+
+    /**
      * Memeriksa input non-menu terhadap kode rahasia B08 (Konami Code dan Mode EXPLOSION).
      * Selama tombol sedang membentuk awalan kode, pesan error tidak ditampilkan.
      */
     private void handleMenuSecretCode(InputCommand cmd) {
         EasterEggManager.CodeResult result = easterEggs.recordMenuCommand(cmd);
+        if (result == EasterEggManager.CodeResult.RETRO_TOGGLED
+                || result == EasterEggManager.CodeResult.EXPLOSION_TOGGLED) {
+            applyEasterEggToggle(result);
+        } else if (result == EasterEggManager.CodeResult.NONE) {
+            audio.playMenuError();
+            view.showError(INVALID_CHOICE);
+        }
+    }
+
+    /**
+     * Menerapkan perubahan visual, SFX stinger, dan transisi remix BGM saat mode Retro atau Explosion berubah.
+     * Prioritas mode BGM: mode terakhir yang baru diaktifkan; jika dimatikan, mundur ke mode lain yang masih aktif.
+     */
+    private void applyEasterEggToggle(EasterEggManager.CodeResult result) {
         if (result == EasterEggManager.CodeResult.RETRO_TOGGLED) {
             boolean retro = easterEggs.isRetroMode();
             view.setRetroMode(retro);
             audio.playCoinSfx();
+            Song.MusicMode nextMusicMode = retro
+                    ? Song.MusicMode.RETRO
+                    : (easterEggs.isExplosionMode() ? Song.MusicMode.EXPLOSION : Song.MusicMode.NORMAL);
+            audio.setMusicMode(nextMusicMode);
             String banner = retro ? EasterEggManager.TEXT_RETRO_ON : EasterEggManager.TEXT_RETRO_OFF;
             view.showBannerText(banner, false);
         } else if (result == EasterEggManager.CodeResult.EXPLOSION_TOGGLED) {
             boolean active = easterEggs.isExplosionMode();
             audio.playExplosionModeSfx();
+            Song.MusicMode nextMusicMode = active
+                    ? Song.MusicMode.EXPLOSION
+                    : (easterEggs.isRetroMode() ? Song.MusicMode.RETRO : Song.MusicMode.NORMAL);
+            audio.setMusicMode(nextMusicMode);
             String banner = active
                     ? EasterEggManager.TEXT_EXPLOSION_MODE_ON
                     : EasterEggManager.TEXT_EXPLOSION_MODE_OFF;
             view.showBannerText(banner, active);
-        } else if (result == EasterEggManager.CodeResult.NONE) {
-            audio.playMenuError();
-            view.showError(INVALID_CHOICE);
         }
     }
 
@@ -212,18 +370,77 @@ public class GameController {
     }
 
     /**
-     * Membuka editor Map Maker (B03) sampai pemain keluar dari editor.
+     * Membuka editor Map Maker (B03) dengan BGM santai khusus editor sampai pemain keluar.
      */
     private void runMapMaker() throws InterruptedException {
+        audio.playMapMakerMusic();
         new MapMakerController(mapMakerView).run();
     }
 
     /**
-     * Menampilkan tujuan game dan daftar kontrol, lalu kembali ke menu setelah tombol apa saja ditekan.
+     * Menampilkan tujuan game, daftar kontrol, dan legenda objek, lalu kembali ke menu setelah tombol ditekan.
      */
     private void showHowToPlay() throws InterruptedException {
-        view.setUnlockedAchievements(achievements.getAllUnlockedAchievements());
         view.showHowToPlay();
+        waitForAction();
+        audio.playMenuSelect();
+    }
+
+    /**
+     * Menampilkan layar khusus Top 5 Leaderboard per map dengan navigasi kiri/kanan (A/D atau Panah)
+     * untuk berpindah antara map default dan seluruh map custom, lalu Esc / Enter / Space untuk kembali.
+     */
+    private void showLeaderboardScreen() throws InterruptedException {
+        List<String> mapKeys = new ArrayList<>();
+        List<String> mapLabels = new ArrayList<>();
+        mapKeys.add(Leaderboard.DEFAULT_MAP_KEY);
+        mapLabels.add(MapSelector.DEFAULT_MAP_LABEL);
+        List<String> customMaps = MapCatalog.listCustomMaps();
+        for (String customName : customMaps) {
+            mapKeys.add(customName);
+            mapLabels.add(customName);
+        }
+
+        int selectedIndex = 0;
+        view.setLeaderboardView(mapLabels, selectedIndex, leaderboard.getEntries(mapKeys.get(selectedIndex)));
+        view.showLeaderboard();
+
+        while (true) {
+            InputCommand cmd = waitForCommand();
+            PlayerAction action = cmd.getAction();
+            boolean moveLeft = action == PlayerAction.MENU_LEFT
+                    || (action == PlayerAction.MOVE_LEFT && cmd.getPlayerIndex() == InputCommand.PLAYER_ONE);
+            boolean moveRight = action == PlayerAction.MENU_RIGHT
+                    || (action == PlayerAction.MOVE_RIGHT && cmd.getPlayerIndex() == InputCommand.PLAYER_ONE);
+            if (moveLeft) {
+                if (mapKeys.size() > 1) {
+                    selectedIndex = wrapIndex(selectedIndex - 1, mapKeys.size());
+                    audio.playMenuSelect();
+                    view.setLeaderboardView(mapLabels, selectedIndex,
+                            leaderboard.getEntries(mapKeys.get(selectedIndex)));
+                    view.showLeaderboard();
+                }
+            } else if (moveRight) {
+                if (mapKeys.size() > 1) {
+                    selectedIndex = wrapIndex(selectedIndex + 1, mapKeys.size());
+                    audio.playMenuSelect();
+                    view.setLeaderboardView(mapLabels, selectedIndex,
+                            leaderboard.getEntries(mapKeys.get(selectedIndex)));
+                    view.showLeaderboard();
+                }
+            } else if (action == PlayerAction.PAUSE || action == PlayerAction.MENU_CONFIRM) {
+                audio.playMenuSelect();
+                return;
+            }
+        }
+    }
+
+    /**
+     * Menampilkan layar khusus koleksi Achievements beserta progres X/7, lalu kembali ke menu setelah tombol ditekan.
+     */
+    private void showAchievementsScreen() throws InterruptedException {
+        view.setUnlockedAchievements(achievements.getAllUnlockedAchievements());
+        view.showAchievements();
         waitForAction();
         audio.playMenuSelect();
     }
@@ -243,6 +460,7 @@ public class GameController {
      * - startGame("config/tidak_ada.txt", 1): pesan error, lalu kembali ke menu.
      */
     public void startGame(String mapPath, int playerCount) throws InterruptedException {
+        this.currentMapKey = Leaderboard.mapKeyFromPath(mapPath);
         boolean playAgain = true;
         while (playAgain) {
             Game game;
@@ -295,6 +513,7 @@ public class GameController {
                 GameState state = readStateAndObserve();
                 if (engine.takeMuteRequest()) {
                     audio.toggleMute();
+                    view.setMuted(audio.isMuted());
                 }
                 audio.applyChanges();
                 drainAchievementToasts();
@@ -337,8 +556,30 @@ public class GameController {
         drainAchievementToasts();
         audio.pause();
         audio.playPauseToggle(true);
+        int pauseCursor = 0;
+        view.setPauseCursor(pauseCursor);
         while (true) {
             PlayerAction choice = waitForAction();
+            if (choice == PlayerAction.MENU_UP || choice == PlayerAction.MOVE_UP) {
+                pauseCursor = wrapIndex(pauseCursor - 1, PAUSE_MENU_ACTIONS.length);
+                view.setPauseCursor(pauseCursor);
+                audio.playMenuSelect();
+                continue;
+            }
+            if (choice == PlayerAction.MENU_DOWN || choice == PlayerAction.MOVE_DOWN) {
+                pauseCursor = wrapIndex(pauseCursor + 1, PAUSE_MENU_ACTIONS.length);
+                view.setPauseCursor(pauseCursor);
+                audio.playMenuSelect();
+                continue;
+            }
+            if (choice == PlayerAction.MENU_LEFT || choice == PlayerAction.MENU_RIGHT) {
+                continue;
+            }
+            if (choice == PlayerAction.PAUSE) {
+                choice = PlayerAction.MENU_1;
+            } else if (choice == PlayerAction.MENU_CONFIRM) {
+                choice = PAUSE_MENU_ACTIONS[pauseCursor];
+            }
             switch (choice) {
                 case MENU_1:
                     audio.playPauseToggle(false);
@@ -384,7 +625,7 @@ public class GameController {
         Game game = engine.getGame();
         if (game.getGameState() == GameState.WIN) {
             int remainingSeconds = (int) Math.floor(Math.max(0.0, game.getTimer()));
-            if (leaderboard.qualifies(game.getScore(), remainingSeconds)) {
+            if (leaderboard.qualifies(currentMapKey, game.getScore(), remainingSeconds)) {
                 handleHighScoreInput(game.getScore(), remainingSeconds);
             }
         }
@@ -399,9 +640,25 @@ public class GameController {
         view.setResultMessage(
                 easterEggs.getResultPrimaryMessage(game),
                 easterEggs.getResultDelayedMessage(game));
+        int resultCursor = 0;
+        view.setResultCursor(resultCursor);
         view.showGameOver(game);
         while (true) {
             PlayerAction choice = waitForAction();
+            if (choice == PlayerAction.MENU_UP || choice == PlayerAction.MENU_DOWN
+                    || choice == PlayerAction.MENU_LEFT || choice == PlayerAction.MENU_RIGHT
+                    || choice == PlayerAction.MOVE_UP || choice == PlayerAction.MOVE_DOWN
+                    || choice == PlayerAction.MOVE_LEFT || choice == PlayerAction.MOVE_RIGHT) {
+                resultCursor = wrapIndex(resultCursor + 1, RESULT_MENU_ACTIONS.length);
+                view.setResultCursor(resultCursor);
+                audio.playMenuSelect();
+                continue;
+            }
+            if (choice == PlayerAction.PAUSE) {
+                choice = PlayerAction.MENU_2;
+            } else if (choice == PlayerAction.MENU_CONFIRM) {
+                choice = RESULT_MENU_ACTIONS[resultCursor];
+            }
             switch (choice) {
                 case MENU_1:
                     audio.playGameStart();
@@ -456,26 +713,31 @@ public class GameController {
             PlayerAction action = waitForAction();
             switch (action) {
                 case MOVE_UP:
+                case MENU_UP:
                     letters[cursor] = shiftLetter(letters[cursor], 1);
                     audio.playMenuSelect();
                     view.showNameInput(score, remainingSeconds, letters, cursor);
                     break;
                 case MOVE_DOWN:
+                case MENU_DOWN:
                     letters[cursor] = shiftLetter(letters[cursor], -1);
                     audio.playMenuSelect();
                     view.showNameInput(score, remainingSeconds, letters, cursor);
                     break;
                 case MOVE_LEFT:
+                case MENU_LEFT:
                     cursor = (cursor + HighScoreEntry.NAME_LENGTH - 1) % HighScoreEntry.NAME_LENGTH;
                     audio.playMenuSelect();
                     view.showNameInput(score, remainingSeconds, letters, cursor);
                     break;
                 case MOVE_RIGHT:
+                case MENU_RIGHT:
                     cursor = (cursor + 1) % HighScoreEntry.NAME_LENGTH;
                     audio.playMenuSelect();
                     view.showNameInput(score, remainingSeconds, letters, cursor);
                     break;
                 case PLACE_BOMB:
+                case MENU_CONFIRM:
                     audio.playNameConfirm();
                     confirmed = true;
                     break;
@@ -485,8 +747,8 @@ public class GameController {
         }
 
         try {
-            leaderboard.addEntry(new HighScoreEntry(new String(letters), score, remainingSeconds));
-            view.setLeaderboard(leaderboard.getEntries());
+            leaderboard.addEntry(currentMapKey, new HighScoreEntry(new String(letters), score, remainingSeconds));
+            view.setLeaderboard(leaderboard.getEntries(currentMapKey));
         } catch (HighScoreException e) {
             GameLogger.getInstance().error("Leaderboard gagal disimpan", e);
         }
@@ -504,18 +766,25 @@ public class GameController {
         return waitForCommand().getAction();
     }
 
+    private static int wrapIndex(int index, int count) {
+        return ((index % count) + count) % count;
+    }
+
     /**
      * Menunggu sampai ada tombol yang ditekan, lalu mengembalikan InputCommand lengkap (termasuk indeks player).
      * Tombol yang tidak dikenal menghasilkan PlayerAction.NONE. Tombol M langsung menyalakan atau mematikan
      * suara (B06) lalu tetap menunggu tombol berikutnya, jadi M bisa dipakai di semua menu.
+     * Memanggil audio.applyChanges() di tiap siklus agar transisi fade BGM tetap berjalan mulus di menu.
      */
     private InputCommand waitForCommand() throws InterruptedException {
         while (true) {
+            audio.applyChanges();
             InputCommand cmd = input.nextAction();
             if (cmd == null) {
                 Thread.sleep(POLL_INTERVAL_MILLIS);
             } else if (cmd.getAction() == PlayerAction.TOGGLE_MUTE) {
                 audio.toggleMute();
+                view.setMuted(audio.isMuted());
             } else {
                 return cmd;
             }

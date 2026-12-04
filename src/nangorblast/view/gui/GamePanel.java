@@ -7,8 +7,10 @@ import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import javax.swing.JPanel;
@@ -19,6 +21,7 @@ import nangorblast.bonus.HighScoreEntry;
 import nangorblast.bonus.Rank;
 import nangorblast.core.Position;
 import nangorblast.map.MapLoader;
+import nangorblast.powerup.PowerUpType;
 
 /**
  * Kanvas GUI (B01). Menyimpan layar yang sedang tampil dan snapshot terakhir, lalu menggambarnya di paintComponent.
@@ -31,6 +34,10 @@ public class GamePanel extends JPanel {
 
     public static final int MAP_COLUMNS = 14;
     public static final int MAP_ROWS = 10;
+    public static final int EDITOR_MIN_X = 1;
+    public static final int EDITOR_MAX_X = MAP_COLUMNS - 2;
+    public static final int EDITOR_MIN_Y = 1;
+    public static final int EDITOR_MAX_Y = MAP_ROWS - 2;
     public static final int PANEL_WIDTH = MAP_COLUMNS * SpriteRenderer.TILE_SIZE;
     public static final int PANEL_HEIGHT = ScreenRenderer.HUD_HEIGHT + MAP_ROWS * SpriteRenderer.TILE_SIZE;
     // Jeda timer animasi (milidetik), sekitar 30 frame per detik.
@@ -38,6 +45,13 @@ public class GamePanel extends JPanel {
     public static final double MILLIS_PER_SECOND = 1000.0;
     // Jeda kemunculan teks lanjutan "NANI?!" di layar LOSE (detik).
     public static final double RESULT_DELAY_SECONDS = 1.0;
+    // Jeda antar bunyi tick saat angka rincian skor sedang naik di layar hasil (detik).
+    public static final double SCORE_TICK_INTERVAL_SECONDS = 0.055;
+    // Durasi tampil dan fade-out otomatis untuk pop-up error & pesan status sementara (detik).
+    public static final double ERROR_DISPLAY_SECONDS = 2.5;
+    public static final double ERROR_FADE_SECONDS = 0.35;
+    public static final double MAP_MAKER_MESSAGE_SECONDS = 3.5;
+    public static final double MAP_MAKER_MULTILINE_MESSAGE_SECONDS = 5.0;
 
     /**
      * Layar yang sedang ditampilkan panel.
@@ -45,10 +59,127 @@ public class GamePanel extends JPanel {
     private enum Screen {
         MENU,
         HOW_TO_PLAY,
+        LEADERBOARD,
+        ACHIEVEMENTS,
+        MAP_MAKER,
+        MAP_SELECTION,
         GAME,
         PAUSE,
         NAME_INPUT,
         RESULT
+    }
+
+    /**
+     * Data pratinjau map (layout char[][] dan ringkasan metadata) untuk Live Preview Pilih Map 2-panel.
+     * Dibuat dan di-cache di luar EDT oleh SwingView sehingga perpindahan kursor 0 lag.
+     */
+    public static final class MapPreview {
+
+        private final String displayName;
+        private final boolean defaultMap;
+        private final char[][] layout;
+        private final int width;
+        private final int height;
+        private final int normalEnemyCount;
+        private final int bossCount;
+        private final int waterCount;
+        private final int crateCount;
+        private final int gateCount;
+        private final int switchCount;
+
+        public MapPreview(String displayName, boolean defaultMap, char[][] layout) {
+            this.displayName = (displayName == null) ? "" : displayName;
+            this.defaultMap = defaultMap;
+            this.layout = copyLayout(layout);
+            int rows = (this.layout == null) ? 0 : this.layout.length;
+            int cols = (rows > 0 && this.layout[0] != null) ? this.layout[0].length : 0;
+            this.width = cols;
+            this.height = rows;
+            int enemies = 0;
+            int bosses = 0;
+            int water = 0;
+            int crates = 0;
+            int gates = 0;
+            int switches = 0;
+            if (this.layout != null) {
+                for (int y = 0; y < this.layout.length; y++) {
+                    char[] row = this.layout[y];
+                    if (row == null) {
+                        continue;
+                    }
+                    for (int x = 0; x < row.length; x++) {
+                        char c = row[x];
+                        if (c == MapLoader.ENEMY_SPAWN) {
+                            enemies++;
+                        } else if (c == MapLoader.BOSS_SPAWN) {
+                            bosses++;
+                        } else if (c == MapLoader.WATER) {
+                            water++;
+                        } else if (c == MapLoader.DESTRUCTIBLE || c == MapLoader.REINFORCED) {
+                            crates++;
+                        } else if (c == MapLoader.GATE_CLOSED || c == MapLoader.GATE_OPEN) {
+                            gates++;
+                        } else if (c == MapLoader.SWITCH) {
+                            switches++;
+                        }
+                    }
+                }
+            }
+            this.normalEnemyCount = enemies;
+            this.bossCount = bosses;
+            this.waterCount = water;
+            this.crateCount = crates;
+            this.gateCount = gates;
+            this.switchCount = switches;
+        }
+
+        public String getDisplayName() {
+            return displayName;
+        }
+
+        public boolean isDefaultMap() {
+            return defaultMap;
+        }
+
+        public boolean hasLayout() {
+            return layout != null && height > 0 && width > 0;
+        }
+
+        public char[][] getLayout() {
+            return layout;
+        }
+
+        public int getWidth() {
+            return width;
+        }
+
+        public int getHeight() {
+            return height;
+        }
+
+        public int getNormalEnemyCount() {
+            return normalEnemyCount;
+        }
+
+        public int getBossCount() {
+            return bossCount;
+        }
+
+        public int getWaterCount() {
+            return waterCount;
+        }
+
+        public int getCrateCount() {
+            return crateCount;
+        }
+
+        public int getGateCount() {
+            return gateCount;
+        }
+
+        public int getSwitchCount() {
+            return switchCount;
+        }
     }
 
     private final SpriteRenderer sprites;
@@ -63,7 +194,10 @@ public class GamePanel extends JPanel {
     private FrameSnapshot snapshot;
     // Pesan error yang tampil di bawah menu, atau null kalau tidak ada.
     private String errorMessage;
+    private double errorRemainingSeconds;
     private List<HighScoreEntry> leaderboard;
+    private List<String> leaderboardMapNames;
+    private int leaderboardMapIndex;
     private Set<Achievement> unlockedAchievements;
     private int nameInputScore;
     private int nameInputSeconds;
@@ -76,10 +210,35 @@ public class GamePanel extends JPanel {
     private int lifeBonus;
     private int timerBonus;
     private boolean retroMode;
+    private boolean muted;
     private String resultPrimaryMessage;
     private String resultDelayedMessage;
     private double resultElapsed;
     private boolean resultDelayedTriggered;
+    private boolean rankStampTriggered;
+    private int lastResultDisplayedSum;
+    private double scoreTickElapsed;
+    private Runnable scoreTickSound;
+    private Runnable rankStampSound;
+    // State salinan untuk layar Map Maker dan Pilih Map (B03), hanya diakses di EDT.
+    private char[][] mapMakerLayout;
+    private Map<Position, PowerUpType> mapMakerHiddenPowerUps;
+    private String mapMakerStatus;
+    private String mapMakerMessage;
+    private double mapMakerMessageRemainingSeconds;
+    private int mapMakerCursorX;
+    private int mapMakerCursorY;
+    private int mapMakerBrushIndex;
+    private List<String> mapSelectionNames;
+    private List<MapPreview> mapSelectionPreviews;
+    private String mapSelectionMessage;
+    private double mapSelectionMessageRemainingSeconds;
+    private int mapSelectionIndex;
+    private int menuCursor;
+    private int pauseCursor;
+    private int resultCursor;
+    private boolean exitConfirmVisible;
+    private int exitConfirmCursor;
 
     public GamePanel() {
         this.sprites = new SpriteRenderer();
@@ -90,16 +249,43 @@ public class GamePanel extends JPanel {
         this.screen = Screen.MENU;
         this.snapshot = null;
         this.errorMessage = null;
+        this.errorRemainingSeconds = 0.0;
         this.leaderboard = new ArrayList<>();
+        this.leaderboardMapNames = new ArrayList<>();
+        this.leaderboardMapIndex = 0;
         this.unlockedAchievements = new HashSet<>();
         this.nameInputLetters = new char[] {'A', 'A', 'A'};
         this.resultRank = Rank.C;
         this.roundAchievements = new ArrayList<>();
         this.retroMode = false;
+        this.muted = false;
         this.resultPrimaryMessage = null;
         this.resultDelayedMessage = null;
         this.resultElapsed = 0.0;
         this.resultDelayedTriggered = false;
+        this.rankStampTriggered = false;
+        this.lastResultDisplayedSum = 0;
+        this.scoreTickElapsed = SCORE_TICK_INTERVAL_SECONDS;
+        this.scoreTickSound = null;
+        this.rankStampSound = null;
+        this.mapMakerLayout = null;
+        this.mapMakerHiddenPowerUps = new HashMap<>();
+        this.mapMakerStatus = "";
+        this.mapMakerMessage = "";
+        this.mapMakerMessageRemainingSeconds = 0.0;
+        this.mapMakerCursorX = EDITOR_MIN_X;
+        this.mapMakerCursorY = EDITOR_MIN_Y;
+        this.mapMakerBrushIndex = 0;
+        this.mapSelectionNames = new ArrayList<>();
+        this.mapSelectionPreviews = new ArrayList<>();
+        this.mapSelectionMessage = "";
+        this.mapSelectionMessageRemainingSeconds = 0.0;
+        this.mapSelectionIndex = 1;
+        this.menuCursor = 0;
+        this.pauseCursor = 0;
+        this.resultCursor = 0;
+        this.exitConfirmVisible = false;
+        this.exitConfirmCursor = 0;
         this.animationTimer = new Timer(ANIMATION_DELAY_MILLIS, e -> onAnimationTick());
         setPreferredSize(new Dimension(PANEL_WIDTH, PANEL_HEIGHT));
         setBackground(Palette.HUD_BACKGROUND);
@@ -108,17 +294,109 @@ public class GamePanel extends JPanel {
     }
 
     /**
-     * Satu detak timer animasi: majukan jam animasi dan efek, lalu gambar ulang.
+     * Satu detak timer animasi: majukan jam animasi, efek, dan timer pesan sementara, lalu gambar ulang.
      */
     private void onAnimationTick() {
         double dt = ANIMATION_DELAY_MILLIS / MILLIS_PER_SECOND;
         animation.update(dt, snapshot);
         effects.update(dt);
+        updateTemporaryMessages(dt);
         if (screen == Screen.RESULT) {
             resultElapsed += dt;
+            updateResultAnimation(dt);
             triggerResultPunchlineIfReady();
         }
         repaint();
+    }
+
+    /**
+     * Memicu callback SFX SCORE_TICK selama rincian skor masih naik dan SFX RANK_STAMP + screen shake
+     * tepat saat stempel Rank mulai membanting masuk.
+     */
+    private void updateResultAnimation(double dt) {
+        int currentSum = ScreenRenderer.computeResultDisplayedSum(
+                resultElapsed, enemyPoints, bossPoints, lifeBonus, timerBonus);
+        scoreTickElapsed += dt;
+        if (currentSum > lastResultDisplayedSum) {
+            lastResultDisplayedSum = currentSum;
+            if (scoreTickElapsed >= SCORE_TICK_INTERVAL_SECONDS) {
+                scoreTickElapsed = 0.0;
+                if (scoreTickSound != null) {
+                    scoreTickSound.run();
+                }
+            }
+        }
+        double rankSlamStart = ScreenRenderer.computeResultRankSlamStart(
+                enemyPoints, bossPoints, lifeBonus, timerBonus);
+        if (!rankStampTriggered && resultElapsed >= rankSlamStart) {
+            rankStampTriggered = true;
+            effects.shake(ScreenEffects.RANK_STAMP_SHAKE_PIXELS, ScreenEffects.RANK_STAMP_SHAKE_SECONDS);
+            if (rankStampSound != null) {
+                rankStampSound.run();
+            }
+        }
+    }
+
+    /**
+     * Melompat langsung ke kondisi akhir animasi layar hasil bila pemain mulai menavigasi tombol.
+     */
+    private void completeResultAnimation() {
+        double finishedAt = ScreenRenderer.computeResultAnimationTotal(
+                enemyPoints, bossPoints, lifeBonus, timerBonus) + 0.5;
+        if (resultElapsed < finishedAt) {
+            resultElapsed = finishedAt;
+            lastResultDisplayedSum = enemyPoints + bossPoints + lifeBonus + timerBonus;
+            rankStampTriggered = true;
+        }
+    }
+
+    /**
+     * Mengurangi sisa waktu pop-up error dan pesan sementara di semua layar GUI, lalu menghapusnya saat habis.
+     */
+    private void updateTemporaryMessages(double dt) {
+        if (errorMessage != null && !errorMessage.isEmpty()) {
+            errorRemainingSeconds -= dt;
+            if (errorRemainingSeconds <= 0.0) {
+                clearErrorMessage();
+            }
+        }
+        if (mapSelectionMessage != null && !mapSelectionMessage.isEmpty()) {
+            mapSelectionMessageRemainingSeconds -= dt;
+            if (mapSelectionMessageRemainingSeconds <= 0.0) {
+                clearMapSelectionMessage();
+            }
+        }
+        if (mapMakerMessage != null && !mapMakerMessage.isEmpty()) {
+            mapMakerMessageRemainingSeconds -= dt;
+            if (mapMakerMessageRemainingSeconds <= 0.0) {
+                clearMapMakerMessage();
+            }
+        }
+    }
+
+    private void clearErrorMessage() {
+        this.errorMessage = null;
+        this.errorRemainingSeconds = 0.0;
+    }
+
+    private void clearMapSelectionMessage() {
+        this.mapSelectionMessage = "";
+        this.mapSelectionMessageRemainingSeconds = 0.0;
+    }
+
+    private void clearMapMakerMessage() {
+        this.mapMakerMessage = "";
+        this.mapMakerMessageRemainingSeconds = 0.0;
+    }
+
+    private static float computeFadeAlpha(double remainingSeconds) {
+        if (remainingSeconds <= 0.0) {
+            return 0.0f;
+        }
+        if (remainingSeconds >= ERROR_FADE_SECONDS) {
+            return 1.0f;
+        }
+        return (float) (remainingSeconds / ERROR_FADE_SECONDS);
     }
 
     /**
@@ -155,11 +433,227 @@ public class GamePanel extends JPanel {
     }
 
     public void showMenu() {
+        this.exitConfirmVisible = false;
+        this.exitConfirmCursor = 0;
         changeScreen(Screen.MENU);
+    }
+
+    /**
+     * Menampilkan modal konfirmasi keluar di atas Menu Utama (0 = Batal, 1 = Keluar). Dipanggil di EDT.
+     */
+    public void showExitConfirm(int selectedIndex) {
+        int clamped = Math.max(0, Math.min(ScreenRenderer.EXIT_CONFIRM_OPTION_COUNT - 1, selectedIndex));
+        this.exitConfirmCursor = clamped;
+        this.exitConfirmVisible = true;
+        clearErrorMessage();
+        if (screen != Screen.MENU) {
+            changeScreen(Screen.MENU);
+            this.exitConfirmVisible = true;
+        } else {
+            repaint();
+        }
     }
 
     public void showHowToPlay() {
         changeScreen(Screen.HOW_TO_PLAY);
+    }
+
+    public void showLeaderboard() {
+        changeScreen(Screen.LEADERBOARD);
+    }
+
+    public void showAchievements() {
+        changeScreen(Screen.ACHIEVEMENTS);
+    }
+
+    public void setMenuCursor(int index) {
+        int clamped = Math.max(0, Math.min(ScreenRenderer.MAIN_MENU_COUNT - 1, index));
+        this.menuCursor = clamped;
+        if (screen == Screen.MENU) {
+            clearErrorMessage();
+            repaint();
+        }
+    }
+
+    public void setPauseCursor(int index) {
+        int clamped = Math.max(0, Math.min(ScreenRenderer.PAUSE_MENU_COUNT - 1, index));
+        this.pauseCursor = clamped;
+        if (screen == Screen.PAUSE) {
+            clearErrorMessage();
+            repaint();
+        }
+    }
+
+    public void setResultCursor(int index) {
+        int clamped = Math.max(0, Math.min(ScreenRenderer.RESULT_MENU_COUNT - 1, index));
+        this.resultCursor = clamped;
+        if (screen == Screen.RESULT) {
+            completeResultAnimation();
+            clearErrorMessage();
+            repaint();
+        }
+    }
+
+    /**
+     * Mendaftarkan callback SFX untuk layar hasil (tick angka skor dan bantingan stempel Rank). Dipanggil di EDT.
+     */
+    public void setResultSounds(Runnable scoreTickSound, Runnable rankStampSound) {
+        this.scoreTickSound = scoreTickSound;
+        this.rankStampSound = rankStampSound;
+    }
+
+    public void setMuted(boolean muted) {
+        this.muted = muted;
+        repaint();
+    }
+
+    /**
+     * Menampilkan layar Map Maker (B03) dari salinan layout dan hidden power-up. Dipanggil di EDT.
+     * Kursor dan kuas direset ke awal hanya saat baru masuk dari layar lain agar posisi tetap terjaga saat mengedit.
+     */
+    public void showMapMaker(char[][] layout, Map<Position, PowerUpType> hiddenPowerUps,
+            String status, String message) {
+        boolean entering = (screen != Screen.MAP_MAKER);
+        this.mapMakerLayout = copyLayout(layout);
+        this.mapMakerHiddenPowerUps = (hiddenPowerUps == null)
+                ? new HashMap<>() : new HashMap<>(hiddenPowerUps);
+        this.mapMakerStatus = (status == null) ? "" : status;
+        if (message == null || message.trim().isEmpty()) {
+            clearMapMakerMessage();
+        } else {
+            this.mapMakerMessage = message;
+            this.mapMakerMessageRemainingSeconds = message.contains("\n")
+                    ? MAP_MAKER_MULTILINE_MESSAGE_SECONDS
+                    : MAP_MAKER_MESSAGE_SECONDS;
+        }
+        if (entering) {
+            this.mapMakerCursorX = EDITOR_MIN_X;
+            this.mapMakerCursorY = EDITOR_MIN_Y;
+            this.mapMakerBrushIndex = 0;
+        }
+        changeScreen(Screen.MAP_MAKER);
+    }
+
+    /**
+     * Menampilkan layar pemilihan map (B03) dari salinan daftar nama map tanpa pratinjau.
+     */
+    public void showMapSelection(List<String> mapNames, String message) {
+        showMapSelection(mapNames, null, message);
+    }
+
+    /**
+     * Menampilkan layar pemilihan map 2-panel (B03) beserta data pratinjau map yang sudah di-cache. Dipanggil di EDT.
+     * Pilihan tersorot mulai dari 1 (Blue Resort) saat baru masuk layar ini.
+     */
+    public void showMapSelection(List<String> mapNames, List<MapPreview> previews, String message) {
+        boolean entering = (screen != Screen.MAP_SELECTION);
+        this.mapSelectionNames = (mapNames == null) ? new ArrayList<>() : new ArrayList<>(mapNames);
+        this.mapSelectionPreviews = (previews == null) ? new ArrayList<>() : new ArrayList<>(previews);
+        if (message == null || message.trim().isEmpty()) {
+            clearMapSelectionMessage();
+        } else {
+            this.mapSelectionMessage = message;
+            this.mapSelectionMessageRemainingSeconds = ERROR_DISPLAY_SECONDS;
+        }
+        if (entering) {
+            this.mapSelectionIndex = this.mapSelectionNames.isEmpty() ? 0 : 1;
+        } else if (this.mapSelectionIndex > this.mapSelectionNames.size()) {
+            this.mapSelectionIndex = this.mapSelectionNames.isEmpty() ? 0 : 1;
+        }
+        changeScreen(Screen.MAP_SELECTION);
+    }
+
+    public boolean isMapMakerScreen() {
+        return screen == Screen.MAP_MAKER;
+    }
+
+    public boolean isMapSelectionScreen() {
+        return screen == Screen.MAP_SELECTION;
+    }
+
+    /**
+     * Menggeser kursor grid Map Maker di area dalam yang bisa diedit (x = 1..12, y = 1..8). Dipanggil di EDT.
+     * Mengembalikan true jika koordinat kursor benar-benar berubah.
+     */
+    public boolean moveMapMakerCursor(int dx, int dy) {
+        int nextX = Math.max(EDITOR_MIN_X, Math.min(EDITOR_MAX_X, mapMakerCursorX + dx));
+        int nextY = Math.max(EDITOR_MIN_Y, Math.min(EDITOR_MAX_Y, mapMakerCursorY + dy));
+        boolean moved = (nextX != mapMakerCursorX || nextY != mapMakerCursorY);
+        boolean clearedMessage = !mapMakerMessage.isEmpty();
+        clearMapMakerMessage();
+        if (moved || clearedMessage) {
+            mapMakerCursorX = nextX;
+            mapMakerCursorY = nextY;
+            repaint();
+        }
+        return moved;
+    }
+
+    /**
+     * Memutar indeks kuas simbol legenda Map Maker maju atau mundur secara melingkar. Dipanggil di EDT.
+     */
+    public void cycleMapMakerBrush(int delta) {
+        int count = ScreenRenderer.EDITOR_BRUSH_COUNT;
+        int next = ((mapMakerBrushIndex + delta) % count + count) % count;
+        mapMakerBrushIndex = next;
+        clearMapMakerMessage();
+        repaint();
+    }
+
+    public int getMapMakerCursorX() {
+        return mapMakerCursorX;
+    }
+
+    public int getMapMakerCursorY() {
+        return mapMakerCursorY;
+    }
+
+    public char getMapMakerBrushSymbol() {
+        return ScreenRenderer.getEditorBrushSymbol(mapMakerBrushIndex);
+    }
+
+    public PowerUpType getMapMakerHiddenPowerUpAtCursor() {
+        return mapMakerHiddenPowerUps.get(new Position(mapMakerCursorX, mapMakerCursorY));
+    }
+
+    /**
+     * Memindah sorotan daftar map mengikuti urutan tampilan: 1..N lalu 0 (Kembali ke menu), melingkar. Dipanggil di EDT.
+     * Mengembalikan true jika indeks pilihan benar-benar berubah.
+     */
+    public boolean moveMapSelection(int delta) {
+        clearMapSelectionMessage();
+        int count = mapSelectionNames.size();
+        if (count == 0) {
+            mapSelectionIndex = 0;
+            repaint();
+            return false;
+        }
+        int previous = mapSelectionIndex;
+        int total = count + 1;
+        int order = (mapSelectionIndex == 0) ? count : (mapSelectionIndex - 1);
+        int nextOrder = ((order + delta) % total + total) % total;
+        mapSelectionIndex = (nextOrder == count) ? 0 : (nextOrder + 1);
+        repaint();
+        return mapSelectionIndex != previous;
+    }
+
+    public int getMapSelectionIndex() {
+        return mapSelectionIndex;
+    }
+
+    public int getMapSelectionCount() {
+        return mapSelectionNames.size();
+    }
+
+    private static char[][] copyLayout(char[][] layout) {
+        if (layout == null) {
+            return null;
+        }
+        char[][] copy = new char[layout.length][];
+        for (int y = 0; y < layout.length; y++) {
+            copy[y] = (layout[y] == null) ? null : layout[y].clone();
+        }
+        return copy;
     }
 
     /**
@@ -181,6 +675,9 @@ public class GamePanel extends JPanel {
     }
 
     public void showPause() {
+        if (screen != Screen.PAUSE) {
+            this.pauseCursor = 0;
+        }
         changeScreen(Screen.PAUSE);
     }
 
@@ -190,27 +687,50 @@ public class GamePanel extends JPanel {
         this.snapshot = frame;
         this.resultElapsed = 0.0;
         this.resultDelayedTriggered = false;
+        this.rankStampTriggered = false;
+        this.lastResultDisplayedSum = 0;
+        this.scoreTickElapsed = SCORE_TICK_INTERVAL_SECONDS;
+        this.resultCursor = 0;
         changeScreen(Screen.RESULT);
     }
 
     /**
-     * Pesan error tampil di layar yang sedang aktif tanpa mengganti layarnya. Hilang saat layar berganti.
+     * Pesan error tampil di layar yang sedang aktif tanpa mengganti layarnya, lalu otomatis memudar dan hilang
+     * setelah ERROR_DISPLAY_SECONDS detik, atau langsung hilang saat layar berganti / kursor digerakkan.
      */
     public void showError(String message) {
-        this.errorMessage = message;
+        if (message == null || message.trim().isEmpty()) {
+            clearErrorMessage();
+        } else {
+            this.errorMessage = message;
+            this.errorRemainingSeconds = ERROR_DISPLAY_SECONDS;
+        }
         repaint();
     }
 
     public void setLeaderboard(List<HighScoreEntry> entries) {
         this.leaderboard = (entries == null) ? new ArrayList<>() : new ArrayList<>(entries);
-        if (screen == Screen.MENU) {
+        if (screen == Screen.LEADERBOARD) {
+            repaint();
+        }
+    }
+
+    /**
+     * Memperbarui daftar map, indeks map aktif, dan entri Top 5 pada layar Leaderboard per map.
+     */
+    public void setLeaderboardView(List<String> mapNames, int selectedMapIndex, List<HighScoreEntry> entries) {
+        this.leaderboardMapNames = (mapNames == null) ? new ArrayList<>() : new ArrayList<>(mapNames);
+        int maxIndex = Math.max(0, this.leaderboardMapNames.size() - 1);
+        this.leaderboardMapIndex = Math.max(0, Math.min(maxIndex, selectedMapIndex));
+        this.leaderboard = (entries == null) ? new ArrayList<>() : new ArrayList<>(entries);
+        if (screen == Screen.LEADERBOARD) {
             repaint();
         }
     }
 
     public void setUnlockedAchievements(Set<Achievement> unlocked) {
         this.unlockedAchievements = (unlocked == null) ? new HashSet<>() : new HashSet<>(unlocked);
-        if (screen == Screen.HOW_TO_PLAY) {
+        if (screen == Screen.ACHIEVEMENTS) {
             repaint();
         }
     }
@@ -250,7 +770,7 @@ public class GamePanel extends JPanel {
             return;
         }
         if (screen == Screen.MENU) {
-            this.errorMessage = null;
+            clearErrorMessage();
         }
         effects.showBannerText(text, bigShake ? Palette.LOGO_TOP : Palette.HUD_ACCENT);
         if (bigShake) {
@@ -276,7 +796,10 @@ public class GamePanel extends JPanel {
             effects.startFade();
         }
         if (next != screen) {
-            this.errorMessage = null;
+            clearErrorMessage();
+        }
+        if (next != Screen.MENU) {
+            this.exitConfirmVisible = false;
         }
         this.screen = next;
         repaint();
@@ -331,6 +854,7 @@ public class GamePanel extends JPanel {
         g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g2.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_OFF);
     }
 
     /**
@@ -350,19 +874,41 @@ public class GamePanel extends JPanel {
 
     private void drawScreen(Graphics2D g2) {
         double time = animation.getTime();
+        float errorAlpha = computeFadeAlpha(errorRemainingSeconds);
         switch (screen) {
             case MENU:
-                screens.drawMenu(g2, PANEL_WIDTH, PANEL_HEIGHT, errorMessage, time, leaderboard);
+                screens.drawMenu(g2, PANEL_WIDTH, PANEL_HEIGHT, errorMessage, errorAlpha, menuCursor, muted, time);
+                if (exitConfirmVisible) {
+                    screens.drawExitConfirmOverlay(g2, PANEL_WIDTH, PANEL_HEIGHT, exitConfirmCursor, time);
+                }
                 break;
             case HOW_TO_PLAY:
-                screens.drawHowToPlay(g2, PANEL_WIDTH, PANEL_HEIGHT, time, unlockedAchievements);
+                screens.drawHowToPlay(g2, PANEL_WIDTH, PANEL_HEIGHT, time);
+                break;
+            case LEADERBOARD:
+                screens.drawLeaderboard(g2, PANEL_WIDTH, PANEL_HEIGHT,
+                        leaderboardMapNames, leaderboardMapIndex, leaderboard, time);
+                break;
+            case ACHIEVEMENTS:
+                screens.drawAchievements(g2, PANEL_WIDTH, PANEL_HEIGHT, unlockedAchievements, time);
+                break;
+            case MAP_MAKER:
+                screens.drawMapMaker(g2, PANEL_WIDTH, PANEL_HEIGHT,
+                        mapMakerLayout, mapMakerHiddenPowerUps, mapMakerStatus, mapMakerMessage,
+                        computeFadeAlpha(mapMakerMessageRemainingSeconds),
+                        mapMakerCursorX, mapMakerCursorY, mapMakerBrushIndex, time);
+                break;
+            case MAP_SELECTION:
+                screens.drawMapSelection(g2, PANEL_WIDTH, PANEL_HEIGHT,
+                        mapSelectionNames, mapSelectionPreviews, mapSelectionMessage,
+                        computeFadeAlpha(mapSelectionMessageRemainingSeconds), mapSelectionIndex, time);
                 break;
             case GAME:
                 drawGame(g2);
                 break;
             case PAUSE:
                 drawGame(g2);
-                screens.drawPauseOverlay(g2, PANEL_WIDTH, PANEL_HEIGHT, errorMessage);
+                screens.drawPauseOverlay(g2, PANEL_WIDTH, PANEL_HEIGHT, errorMessage, errorAlpha, pauseCursor, time);
                 break;
             case NAME_INPUT:
                 drawGame(g2);
@@ -376,10 +922,10 @@ public class GamePanel extends JPanel {
                             && resultDelayedMessage != null && !resultDelayedMessage.isEmpty();
                     String delayed = showDelayed ? resultDelayedMessage : null;
                     double delayedElapsed = showDelayed ? (resultElapsed - RESULT_DELAY_SECONDS) : 0.0;
-                    screens.drawResult(g2, snapshot, PANEL_WIDTH, PANEL_HEIGHT, errorMessage,
+                    screens.drawResult(g2, snapshot, PANEL_WIDTH, PANEL_HEIGHT, errorMessage, errorAlpha,
                             resultRank, roundAchievements, enemyPoints, bossPoints, lifeBonus, timerBonus,
-                            time, resultPrimaryMessage, delayed, delayedElapsed,
-                            effects.getShakeX(), effects.getShakeY());
+                            time, resultElapsed, resultPrimaryMessage, delayed, delayedElapsed,
+                            effects.getShakeX(), effects.getShakeY(), resultCursor);
                 }
                 break;
             default:
@@ -402,7 +948,7 @@ public class GamePanel extends JPanel {
         } finally {
             mapGraphics.dispose();
         }
-        screens.drawHud(g2, snapshot, PANEL_WIDTH, animation);
+        screens.drawHud(g2, snapshot, PANEL_WIDTH, animation, muted);
     }
 
     /**

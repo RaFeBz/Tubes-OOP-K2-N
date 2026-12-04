@@ -125,11 +125,24 @@ public final class Palette {
     public static final Color HUD_BACKGROUND = new Color(0x0B1D3A);
     public static final Color HUD_PANEL = new Color(0x14305A);
     public static final Color HUD_TEXT = new Color(0xF1FAEE);
+    public static final Color HUD_MUTED_TEXT = new Color(0xB4C9E4);
     public static final Color HUD_ACCENT = new Color(0xFFD166);
-    public static final Color HUD_DIM = new Color(0x5A6B85);
+    public static final Color HUD_DIM = new Color(0x7085A3);
     public static final Color ERROR_TEXT = new Color(0xFF6B6B);
     public static final Color OVERLAY = new Color(0, 0, 0, 170);
     public static final Color DAMAGE_FLASH = new Color(0xFF3B3B);
+    public static final Color UI_BADGE_CUSTOM_BG = new Color(0x164E63);
+    public static final Color UI_BADGE_CUSTOM_BORDER = new Color(0x52C8F5);
+    public static final Color UI_BADGE_UNLOCKED_BG = new Color(0x14452B);
+    public static final Color UI_BADGE_UNLOCKED_BORDER = new Color(0x5CE08C);
+    public static final Color UI_STATUS_OK_BG = new Color(0x14452B);
+    public static final Color UI_STATUS_OK_BORDER = new Color(0x5CE08C);
+    public static final Color UI_STATUS_OK_TEXT = new Color(0xB8FFD0);
+    public static final Color UI_STATUS_PENDING_BG = new Color(0x0E2240);
+    public static final Color UI_STATUS_PENDING_BORDER = new Color(0x3B6699);
+    public static final Color UI_STATUS_PENDING_TEXT = new Color(0xB4C9E4);
+    public static final Color UI_STATUS_OVER_BG = new Color(0x4A131C);
+    public static final Color UI_STATUS_OVER_BORDER = new Color(0xFF6B6B);
 
     // Ranking (B07)
     public static final Color RANK_S = new Color(0xFFD166);
@@ -162,6 +175,10 @@ public final class Palette {
     public static final Color UI_RIBBON_DARK = new Color(0x0F2E54);
     public static final Color UI_ERROR_BG = new Color(0x4A131C);
     public static final Color UI_ERROR_BORDER = new Color(0xE84A3C);
+    public static final Color UI_DANGER_BG = new Color(0x52151E);
+    public static final Color UI_DANGER_BORDER = new Color(0xFF4D4D);
+    public static final Color UI_DANGER_BORDER_DARK = new Color(0x9E1B24);
+    public static final Color UI_SUCCESS_BG = new Color(0x133822);
 
     // Tombol keycap 3D
     public static final Color KEYCAP_FACE = new Color(0x1E4173);

@@ -165,6 +165,10 @@ public class KeyboardInputHandler implements InputHandler {
                 return command(InputCommand.PLAYER_ONE, PlayerAction.MENU_3);
             case '4':
                 return command(InputCommand.PLAYER_ONE, PlayerAction.MENU_4);
+            case '5':
+                return command(InputCommand.PLAYER_ONE, PlayerAction.MENU_5);
+            case '6':
+                return command(InputCommand.PLAYER_ONE, PlayerAction.MENU_6);
             default:
                 return command(InputCommand.PLAYER_ONE, PlayerAction.NONE);
         }

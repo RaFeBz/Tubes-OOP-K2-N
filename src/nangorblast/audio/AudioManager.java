@@ -54,6 +54,17 @@ public class AudioManager implements GameEventListener {
     // Sisa timer (detik) yang membuat musik dipercepat.
     public static final double HURRY_TIME = 60.0;
     public static final int BOSS_PHASE_TWO = 2;
+    // MIDI Control Change 7 mengatur volume tiap channel untuk fade-out/fade-in saat ganti mode remix.
+    public static final int CHANNEL_VOLUME_CC = 7;
+    public static final int MAX_CHANNEL_VOLUME = 127;
+    public static final long MODE_FADE_OUT_NANOS = 200_000_000L;
+    public static final long MODE_FADE_IN_NANOS = 200_000_000L;
+
+    private enum TransitionPhase {
+        NONE,
+        FADING_OUT,
+        FADING_IN
+    }
 
     private Sequencer sequencer;
     private Synthesizer synthesizer;
@@ -73,6 +84,11 @@ public class AudioManager implements GameEventListener {
     // Lagu dan tempo yang seharusnya diputar, hasil observe. Hanya dipakai thread utama.
     private Song wantedSong;
     private float wantedTempo;
+    // Mode aransemen BGM aktif (NORMAL, RETRO, EXPLOSION) dan state transisi fade CC 7.
+    private Song.MusicMode musicMode;
+    private TransitionPhase transitionPhase;
+    private long transitionStartNanos;
+    private int lastAppliedVolume;
     // Efek yang sudah dipindahkan observe dan siap dibunyikan applyChanges. Hanya dipakai thread utama.
     private final List<GameEventType> readyEffects;
     private final List<RetroSfx.Sound> readyBossSfx;
@@ -97,6 +113,10 @@ public class AudioManager implements GameEventListener {
         this.currentTempo = NORMAL_TEMPO;
         this.wantedSong = null;
         this.wantedTempo = NORMAL_TEMPO;
+        this.musicMode = Song.MusicMode.NORMAL;
+        this.transitionPhase = TransitionPhase.NONE;
+        this.transitionStartNanos = 0L;
+        this.lastAppliedVolume = MAX_CHANNEL_VOLUME;
         this.readyEffects = new ArrayList<>();
         this.readyBossSfx = new ArrayList<>();
         this.pendingEffects = new ArrayList<>();
@@ -158,6 +178,8 @@ public class AudioManager implements GameEventListener {
                 synthesizer = newSynthesizer;
                 sequencer = newSequencer;
                 available = true;
+                lastAppliedVolume = -1;
+                setChannelVolumes(MAX_CHANNEL_VOLUME);
                 applyMute();
                 applyChanges();
                 GameLogger.getInstance().info("Audio MIDI siap");
@@ -197,16 +219,76 @@ public class AudioManager implements GameEventListener {
     }
 
     /**
-     * Musik menu utama: tema eksplorasi dengan tempo 0,85 kali. Kalau sequencer sedang berhenti
+     * Mengubah mode aransemen BGM (NORMAL, RETRO 8-bit, atau EXPLOSION Power-Rock) dengan transisi
+     * fade-out cepat lalu fade-in singkat lewat MIDI CC 7 tanpa memblokir thread atau memakai Thread.sleep.
+     */
+    public synchronized void setMusicMode(Song.MusicMode mode) {
+        Song.MusicMode nextMode = (mode != null) ? mode : Song.MusicMode.NORMAL;
+        if (nextMode == this.musicMode) {
+            return;
+        }
+        this.musicMode = nextMode;
+        if (wantedSong != Song.WIN_JINGLE && wantedSong != Song.LOSE_JINGLE
+                && wantedSong != Song.MAP_MAKER && wantedSong != null) {
+            wantedSong = (!sessionOver && bossThemeUnlocked)
+                    ? Song.forBoss(musicMode)
+                    : Song.forExploration(musicMode);
+        }
+        if (available && !paused && currentSong != null && sequencer.isRunning()
+                && wantedSong != null && wantedSong != currentSong) {
+            transitionPhase = TransitionPhase.FADING_OUT;
+            transitionStartNanos = System.nanoTime();
+        } else {
+            transitionPhase = TransitionPhase.NONE;
+            setChannelVolumes(MAX_CHANNEL_VOLUME);
+        }
+        applyChanges();
+    }
+
+    public synchronized Song.MusicMode getMusicMode() {
+        return musicMode;
+    }
+
+    public synchronized boolean isTransitioning() {
+        return transitionPhase != TransitionPhase.NONE;
+    }
+
+    /**
+     * Musik menu utama: tema eksplorasi sesuai mode aktif dengan tempo 0,85 kali. Kalau sequencer sedang berhenti
      * (misalnya kembali ke menu dari pause, atau setelah jingle selesai), lagu diputar ulang dari awal.
+     * Jika baru keluar dari Map Maker, transisi fade CC 7 dijalankan secara mulus.
      */
     public synchronized void playMenuMusic() {
         sessionOver = true;
         paused = false;
         lastBossAttackState = null;
         readyBossSfx.clear();
-        wantedSong = Song.EXPLORATION;
+        wantedSong = Song.forExploration(musicMode);
         wantedTempo = MENU_TEMPO;
+        if (available && !sequencer.isRunning()) {
+            currentSong = null;
+            transitionPhase = TransitionPhase.NONE;
+            setChannelVolumes(MAX_CHANNEL_VOLUME);
+        } else if (available && currentSong == Song.MAP_MAKER && wantedSong != currentSong) {
+            transitionPhase = TransitionPhase.FADING_OUT;
+            transitionStartNanos = System.nanoTime();
+        }
+        applyChanges();
+    }
+
+    /**
+     * Musik santai khusus Map Maker ("Studio Nangor", tempo 1,0 kali).
+     * Menghormati status mute dan langsung mengganti lagu karena Map Maker menunggu input editor.
+     */
+    public synchronized void playMapMakerMusic() {
+        sessionOver = true;
+        paused = false;
+        lastBossAttackState = null;
+        readyBossSfx.clear();
+        wantedSong = Song.MAP_MAKER;
+        wantedTempo = NORMAL_TEMPO;
+        transitionPhase = TransitionPhase.NONE;
+        setChannelVolumes(MAX_CHANNEL_VOLUME);
         if (available && !sequencer.isRunning()) {
             currentSong = null;
         }
@@ -215,7 +297,7 @@ public class AudioManager implements GameEventListener {
 
     /**
      * Dipanggil setiap Game baru dimulai (Start, main lagi, restart). Status sesi direset dan
-     * tema eksplorasi diputar dari awal dengan tempo normal.
+     * tema eksplorasi sesuai mode aktif diputar dari awal dengan tempo normal.
      */
     public synchronized void startSession() {
         bossThemeUnlocked = false;
@@ -225,7 +307,9 @@ public class AudioManager implements GameEventListener {
         lastBossAttackState = null;
         readyEffects.clear();
         readyBossSfx.clear();
-        wantedSong = Song.EXPLORATION;
+        transitionPhase = TransitionPhase.NONE;
+        setChannelVolumes(MAX_CHANNEL_VOLUME);
+        wantedSong = Song.forExploration(musicMode);
         wantedTempo = NORMAL_TEMPO;
         // currentSong dikosongkan supaya applyChanges memutar ulang lagu dari awal walaupun lagunya sama.
         currentSong = null;
@@ -288,13 +372,13 @@ public class AudioManager implements GameEventListener {
         if (game.getTimer() < HURRY_TIME) {
             tempo = tempo * HURRY_TEMPO_FACTOR;
         }
-        wantedSong = bossThemeUnlocked ? Song.BOSS : Song.EXPLORATION;
+        wantedSong = bossThemeUnlocked ? Song.forBoss(musicMode) : Song.forExploration(musicMode);
         wantedTempo = tempo;
     }
 
     /**
-     * Menjalankan semua permintaan yang tercatat: membunyikan SFX retro, mengganti lagu, atau mengubah tempo.
-     * Dipanggil thread utama di luar lock game.
+     * Menjalankan semua permintaan yang tercatat: membunyikan SFX retro, memproses transisi fade CC 7,
+     * mengganti lagu, atau mengubah tempo. Dipanggil thread utama di luar lock game.
      */
     public synchronized void applyChanges() {
         for (GameEventType type : readyEffects) {
@@ -308,12 +392,77 @@ public class AudioManager implements GameEventListener {
         if (!available || wantedSong == null || paused) {
             return;
         }
+        if (processModeTransition()) {
+            return;
+        }
+        if (lastAppliedVolume != MAX_CHANNEL_VOLUME) {
+            setChannelVolumes(MAX_CHANNEL_VOLUME);
+        }
         if (wantedSong != currentSong) {
             playSong(wantedSong, wantedTempo);
         } else if (wantedTempo != currentTempo) {
             sequencer.setTempoFactor(wantedTempo);
             currentTempo = wantedTempo;
         }
+    }
+
+    /**
+     * Memproses fase FADING_OUT dan FADING_IN dengan timestamp System.nanoTime().
+     * Mengembalikan true jika transisi masih berlangsung di siklus ini.
+     */
+    private boolean processModeTransition() {
+        if (transitionPhase == TransitionPhase.NONE) {
+            return false;
+        }
+        long now = System.nanoTime();
+        long elapsed = Math.max(0L, now - transitionStartNanos);
+        if (transitionPhase == TransitionPhase.FADING_OUT) {
+            if (elapsed < MODE_FADE_OUT_NANOS) {
+                double ratio = 1.0 - (elapsed / (double) MODE_FADE_OUT_NANOS);
+                setChannelVolumes((int) Math.round(MAX_CHANNEL_VOLUME * ratio));
+                return true;
+            }
+            setChannelVolumes(0);
+            playSong(wantedSong, wantedTempo);
+            transitionPhase = TransitionPhase.FADING_IN;
+            transitionStartNanos = now;
+            return true;
+        }
+        if (wantedSong != currentSong) {
+            setChannelVolumes(0);
+            playSong(wantedSong, wantedTempo);
+            transitionStartNanos = now;
+            return true;
+        }
+        if (wantedTempo != currentTempo) {
+            sequencer.setTempoFactor(wantedTempo);
+            currentTempo = wantedTempo;
+        }
+        if (elapsed < MODE_FADE_IN_NANOS) {
+            double ratio = elapsed / (double) MODE_FADE_IN_NANOS;
+            setChannelVolumes((int) Math.round(MAX_CHANNEL_VOLUME * ratio));
+            return true;
+        }
+        setChannelVolumes(MAX_CHANNEL_VOLUME);
+        transitionPhase = TransitionPhase.NONE;
+        return false;
+    }
+
+    /**
+     * Mengatur volume MIDI CC 7 (0..127) pada seluruh channel synthesizer.
+     */
+    private void setChannelVolumes(int volume) {
+        int clamped = Math.max(0, Math.min(MAX_CHANNEL_VOLUME, volume));
+        if (!available || synthesizer == null || clamped == lastAppliedVolume) {
+            return;
+        }
+        MidiChannel[] channels = synthesizer.getChannels();
+        for (MidiChannel channel : channels) {
+            if (channel != null) {
+                channel.controlChange(CHANNEL_VOLUME_CC, clamped);
+            }
+        }
+        lastAppliedVolume = clamped;
     }
 
     /**
@@ -337,6 +486,9 @@ public class AudioManager implements GameEventListener {
             return;
         }
         paused = false;
+        if (transitionPhase != TransitionPhase.NONE) {
+            transitionStartNanos = System.nanoTime();
+        }
         if (currentSong != null) {
             sequencer.start();
         }
@@ -415,6 +567,20 @@ public class AudioManager implements GameEventListener {
      */
     public synchronized void playNameConfirm() {
         playSfx(RetroSfx.Sound.NAME_CONFIRM);
+    }
+
+    /**
+     * Blip singkat dan renyah saat angka rincian skor naik di layar hasil.
+     */
+    public synchronized void playScoreTick() {
+        playSfx(RetroSfx.Sound.SCORE_TICK);
+    }
+
+    /**
+     * Bunyi bantingan thud dan akor fanfare singkat saat stempel Rank mendarat di layar hasil.
+     */
+    public synchronized void playRankStamp() {
+        playSfx(RetroSfx.Sound.RANK_STAMP);
     }
 
     /**
