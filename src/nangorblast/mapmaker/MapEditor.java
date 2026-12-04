@@ -2,8 +2,11 @@ package nangorblast.mapmaker;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+
 import nangorblast.core.Position;
 import nangorblast.exception.InvalidMapException;
 import nangorblast.map.GameMap;
@@ -39,8 +42,7 @@ public class MapEditor {
         this.hiddenPowerUps = new HashMap<>();
         for (int y = 0; y < GameMap.HEIGHT; y++) {
             for (int x = 0; x < GameMap.WIDTH; x++) {
-                boolean onEdge = x == 0 || y == 0 || x == GameMap.WIDTH - 1 || y == GameMap.HEIGHT - 1;
-                this.layout[y][x] = onEdge ? MapLoader.INDESTRUCTIBLE : MapLoader.FLOOR;
+                this.layout[y][x] = isBorder(x, y) ? MapLoader.INDESTRUCTIBLE : MapLoader.FLOOR;
             }
         }
     }
@@ -50,13 +52,16 @@ public class MapEditor {
      * Aturan (B03):
      * - Simbol yang boleh dipasang: # D R . P E B X W S G g (konstanta di MapLoader).
      * - Editor boleh memasang block, spawn, enemy, exit, Water, Switch, dan Gate.
-     * - Simbol baru menimpa simbol lama di posisi itu.
+     * - Simbol baru menimpa simbol lama di posisi itu, kecuali di pinggir map.
+     * - Tile pinggir map (kolom 0 dan 13, baris 0 dan 9) adalah Indestructible Block dan tidak bisa diubah.
      * - Jumlah P, E, B, dan X tidak dicek di sini, melainkan saat save lewat MapValidator.
      * Kondisi gagal:
      * - Input tidak valid memunculkan pesan lalu meminta input ulang (kontrak no. 15).
      *   PIC memutuskan: method ini melempar IllegalArgumentException berisi pesan bahasa Indonesia,
      *   lalu tampilan Map Maker menangkapnya, menampilkan pesannya, dan meminta input ulang.
      * - pos di luar map 14×10 atau pos null: IllegalArgumentException, layout tidak berubah.
+     * - pos di pinggir map: IllegalArgumentException, misalnya "Tile pinggir map (0,3) tidak bisa diubah.",
+     *   layout tidak berubah.
      * - symbol tidak ada di legenda: IllegalArgumentException, layout tidak berubah.
      * Contoh:
      * - place((3,3), 'S'): getSymbol((3,3)) jadi 'S'.
@@ -65,6 +70,9 @@ public class MapEditor {
      */
     public void place(Position pos, char symbol) {
         checkPosition(pos);
+        if (isBorder(pos.getX(), pos.getY())) {
+            throw new IllegalArgumentException("Tile pinggir map " + pos + " tidak bisa diubah.");
+        }
         if (!isLegendSymbol(symbol)) {
             throw new IllegalArgumentException("Simbol '" + symbol + "' tidak dikenal.");
         }
@@ -115,24 +123,26 @@ public class MapEditor {
      * Kondisi gagal:
      * - Map tidak lolos validasi: melempar InvalidMapException dan file tidak ditulis.
      * - Tidak ada Remote Detonator di hidden power-up: melempar InvalidMapException.
+     * - PIC memutuskan: semua masalah dikumpulkan lalu dilaporkan sekaligus dalam satu InvalidMapException
+     *   (MapValidator.collectErrors ditambah syarat Remote Detonator), bukan satu per satu. Pesannya berisi
+     *   jumlah masalah dan satu baris "- ..." per masalah.
      * - name null atau kosong: IllegalArgumentException (PIC memutuskan), supaya tampilan meminta nama ulang.
      * Contoh:
      * - Layout valid, save("pantai"): file config/custom/pantai.txt dibuat.
      * - Layout tanpa exit, save("pantai"): InvalidMapException, tidak ada file dibuat.
+     * - Layout kosong, save("pantai"): satu InvalidMapException yang memuat semua kekurangan, yaitu jumlah
+     *   spawn player, enemy, boss, exit, dan Remote Detonator.
      * Dipakai oleh: tampilan Map Maker.
      */
     public void save(String name) throws InvalidMapException {
         String mapName = checkName(name);
 
-        // Syarat spek yang tidak diperiksa MapValidator
-        if (!hiddenPowerUps.containsValue(PowerUpType.REMOTE_DETONATOR)) {
-            throw new InvalidMapException(
-                    "Map harus punya minimal satu Remote Detonator di hidden power-up.");
+        List<String> errors = collectErrors();
+        if (!errors.isEmpty()) {
+            throw new InvalidMapException(formatErrors(errors));
         }
 
-        validateLayout();
-
-        String path = CUSTOM_MAP_DIR + "/" + mapName + ".txt";
+        String path = MapCatalog.pathOf(mapName);
         try {
             MapWriter.write(layout, hiddenPowerUps, path);
         } catch (IOException e) {
@@ -140,15 +150,30 @@ public class MapEditor {
         }
     }
 
-    // Menulis layout ke file sementara, membacanya dengan MapLoader, lalu memvalidasinya
+    // Semua masalah map: hasil MapValidator.collectErrors ditambah syarat Remote Detonator
+    // (syarat spek yang tidak diperiksa MapValidator). Kosong berarti map boleh disimpan.
+    private List<String> collectErrors() throws InvalidMapException {
+        List<String> errors = new ArrayList<>(validateLayout());
+        if (!hiddenPowerUps.containsValue(PowerUpType.REMOTE_DETONATOR)) {
+            errors.add("Map harus punya minimal satu Remote Detonator di hidden power-up.");
+        }
+        return errors;
+    }
+
+    // Menulis layout ke file sementara, membacanya dengan MapLoader, lalu mengumpulkan semua kesalahan
     // dengan MapValidator. Dengan begitu aturan baca map tidak ditulis dua kali.
-    private void validateLayout() throws InvalidMapException {
+    // MapLoader berhenti di kesalahan format pertama, jadi kalau gagal baca hanya satu pesan yang dikembalikan.
+    private List<String> validateLayout() throws InvalidMapException {
         File temp = null;
         try {
             temp = File.createTempFile("nangorblast_map_", ".txt");
             MapWriter.write(layout, hiddenPowerUps, temp.getPath());
             GameMap map = MapLoader.load(temp.getPath());
-            new MapValidator().validate(map);
+            return new MapValidator().collectErrors(map);
+        } catch (InvalidMapException e) {
+            List<String> errors = new ArrayList<>();
+            errors.add(e.getMessage());
+            return errors;
         } catch (IOException e) {
             throw new InvalidMapException("Gagal menyimpan map", e);
         } finally {
@@ -156,6 +181,16 @@ public class MapEditor {
                 temp.delete();
             }
         }
+    }
+
+    // Satu pesan berisi jumlah masalah dan satu baris per masalah.
+    private static String formatErrors(List<String> errors) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Map belum bisa disimpan (").append(errors.size()).append(" masalah):");
+        for (String error : errors) {
+            sb.append("\n- ").append(error);
+        }
+        return sb.toString();
     }
 
     // Nama file hanya boleh huruf, angka, '_' dan '-' supaya tidak keluar dari folder custom
@@ -195,6 +230,11 @@ public class MapEditor {
             default:
                 return false;
         }
+    }
+
+    // Tile pinggir map: kolom pertama dan terakhir, baris pertama dan terakhir.
+    private static boolean isBorder(int x, int y) {
+        return x == 0 || y == 0 || x == GameMap.WIDTH - 1 || y == GameMap.HEIGHT - 1;
     }
 
     // Posisi harus tidak null dan berada di dalam map 14x10

@@ -39,7 +39,7 @@ import nangorblast.powerup.PowerUpType;
 /**
  * Tampilan berbasis teks di terminal.
  */
-public class CliView implements GameView, MapMakerView {
+public class CliView implements GameView, MapMakerView, MapSelectionView {
 
     // Kode ANSI: pindahkan kursor ke pojok kiri atas, lalu hapus seluruh layar.
     public static final String CLEAR_SCREEN = "\u001b[H\u001b[2J";
@@ -59,7 +59,7 @@ public class CliView implements GameView, MapMakerView {
     public static final char EMPTY_SYMBOL = ' ';
 
     private final Terminal terminal;
-    // Pembaca input teks untuk Map Maker (B03).
+    // Pembaca input teks untuk Map Maker dan pemilihan map (B03).
     private final TerminalLineReader lineReader;
     // Simbol untuk tiap class entity. Dicari dari class entity ke atas (lihat symbolFor).
     private final Map<Class<?>, Character> symbols;
@@ -427,7 +427,29 @@ public class CliView implements GameView, MapMakerView {
     }
 
     /**
-     * Membaca satu baris teks untuk Map Maker. Mengembalikan null kalau input ditutup.
+     * Membersihkan layar lalu menampilkan daftar map bernomor untuk Start Game dan Co-op (B03),
+     * pilihan 0 untuk kembali, dan message (boleh kosong). mapNames null diabaikan.
+     */
+    @Override
+    public void showMapSelection(List<String> mapNames, String message) {
+        if (mapNames == null) {
+            return;
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append(CLEAR_SCREEN);
+        sb.append("=== PILIH MAP ===\n\n");
+        for (int i = 0; i < mapNames.size(); i++) {
+            sb.append(i + 1).append(". ").append(mapNames.get(i)).append('\n');
+        }
+        sb.append("0. Kembali ke menu\n\n");
+        if (message != null && !message.isEmpty()) {
+            sb.append(message).append("\n\n");
+        }
+        print(sb.toString());
+    }
+
+    /**
+     * Membaca satu baris teks untuk Map Maker dan pemilihan map. Mengembalikan null kalau input ditutup.
      */
     @Override
     public String readLine(String prompt) throws InterruptedException {
@@ -453,6 +475,7 @@ public class CliView implements GameView, MapMakerView {
         sb.append("  h x y JENIS    sembunyikan power-up di block D. Contoh: h 9 1 REMOTE_DETONATOR\n");
         sb.append("  s nama         simpan ke config/custom/nama.txt\n");
         sb.append("  q              kembali ke menu\n");
+        sb.append("Pinggir map (baris dan kolom paling luar) tidak bisa diubah.\n");
         sb.append("Simbol: # Indestructible, D Destructible, R Reinforced, . lantai, P player, E enemy,\n");
         sb.append("        B boss, X exit, W Water, S Switch, G Gate CLOSED, g Gate OPEN\n");
         if (message != null && !message.isEmpty()) {
