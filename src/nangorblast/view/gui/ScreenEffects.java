@@ -28,6 +28,8 @@ public class ScreenEffects {
     public static final double BIG_SHAKE_SECONDS = 0.4;
     public static final int NANI_SHAKE_PIXELS = 5;
     public static final double NANI_SHAKE_SECONDS = 0.28;
+    public static final int RANK_STAMP_SHAKE_PIXELS = 5;
+    public static final double RANK_STAMP_SHAKE_SECONDS = 0.22;
 
     // Kilatan layar (damage, banner EXPLOSION, Tsunami, dan punchline NANI?!).
     public static final double FLASH_SECONDS = 0.25;
@@ -38,6 +40,8 @@ public class ScreenEffects {
     public static final int TSUNAMI_FLASH_ALPHA = 82;
     public static final double NANI_FLASH_SECONDS = 0.24;
     public static final int NANI_FLASH_ALPHA = 125;
+    public static final double MODE_TRANSITION_FLASH_SECONDS = 0.34;
+    public static final int MODE_TRANSITION_FLASH_ALPHA = 92;
 
     // Timing dan kurva animasi pop/overshoot banner 16-bit.
     public static final double BIG_TEXT_SECONDS = 1.5;
@@ -114,13 +118,13 @@ public class ScreenEffects {
     public static final double TOAST_SECONDS = 2.5;
     public static final double TOAST_SLIDE_SECONDS = 0.25;
     public static final double TOAST_FADE_PART = 0.2;
-    public static final int TOAST_WIDTH = 304;
-    public static final int TOAST_HEIGHT = 60;
+    public static final int TOAST_WIDTH = 332;
+    public static final int TOAST_HEIGHT = 64;
     public static final int TOAST_MARGIN = 16;
     public static final int TOAST_ICON_SCALE = 3;
     public static final int TOAST_SOCKET_SIZE = SpriteLibrary.UI_ICON_SIZE * TOAST_ICON_SCALE + 6;
-    public static final Font TOAST_LABEL_FONT = new Font(Font.MONOSPACED, Font.BOLD, 10);
-    public static final Font TOAST_TITLE_FONT = new Font(Font.MONOSPACED, Font.BOLD, 13);
+    public static final Font TOAST_LABEL_FONT = GameFonts.TOAST_LABEL;
+    public static final Font TOAST_TITLE_FONT = GameFonts.TOAST_TITLE;
 
     /**
      * Gaya visual banner 16-bit yang dipilih berdasarkan isi teks momen permainan.
@@ -400,6 +404,12 @@ public class ScreenEffects {
         this.bigTextProtected = protectedBanner;
         if (this.bigTextStyle == BannerStyle.EXPLOSION) {
             flash(Palette.EXPLOSION_FLASH, EXPLOSION_FLASH_ALPHA, EXPLOSION_FLASH_SECONDS);
+        } else if (this.bigTextStyle == BannerStyle.RETRO_MODE) {
+            boolean retroOn = EasterEggManager.TEXT_RETRO_ON.equalsIgnoreCase(text);
+            Color tint = retroOn ? Palette.RETRO_LIGHTEST : Palette.WATER_WAVE;
+            flash(tint, MODE_TRANSITION_FLASH_ALPHA, MODE_TRANSITION_FLASH_SECONDS);
+        } else if (EasterEggManager.TEXT_EXPLOSION_MODE_OFF.equalsIgnoreCase(text)) {
+            flash(Palette.WATER_WAVE, MODE_TRANSITION_FLASH_ALPHA, MODE_TRANSITION_FLASH_SECONDS);
         }
     }
 
@@ -453,10 +463,10 @@ public class ScreenEffects {
             int textX = socketX + TOAST_SOCKET_SIZE + 10;
             copy.setColor(Palette.HUD_ACCENT);
             copy.setFont(TOAST_LABEL_FONT);
-            copy.drawString("ACHIEVEMENT UNLOCKED", textX, y + 23);
+            copy.drawString("ACHIEVEMENT UNLOCKED", textX, y + 25);
             copy.setColor(Palette.HUD_TEXT);
             copy.setFont(TOAST_TITLE_FONT);
-            copy.drawString(activeToast.getTitle(), textX, y + 43);
+            copy.drawString(activeToast.getTitle(), textX, y + 47);
         } finally {
             copy.dispose();
         }

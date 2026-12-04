@@ -64,6 +64,8 @@ public class CliView implements GameView, MapMakerView, MapSelectionView {
     // Simbol untuk tiap class entity. Dicari dari class entity ke atas (lihat symbolFor).
     private final Map<Class<?>, Character> symbols;
     private List<HighScoreEntry> leaderboard;
+    private List<String> leaderboardMapNames;
+    private int leaderboardMapIndex;
     private Set<Achievement> unlockedAchievements;
     private Rank lastRank;
     private List<Achievement> roundAchievements;
@@ -73,6 +75,7 @@ public class CliView implements GameView, MapMakerView, MapSelectionView {
     private int timerBonus;
     private final Object bannerLock;
     private boolean retroMode;
+    private boolean muted;
     private boolean onMainMenu;
     private String activeBanner;
     private long bannerExpiresAtNanos;
@@ -90,11 +93,14 @@ public class CliView implements GameView, MapMakerView, MapSelectionView {
         this.lineReader = new TerminalLineReader(terminal);
         this.symbols = new HashMap<>();
         this.leaderboard = new ArrayList<>();
+        this.leaderboardMapNames = new ArrayList<>();
+        this.leaderboardMapIndex = 0;
         this.unlockedAchievements = new HashSet<>();
         this.lastRank = Rank.C;
         this.roundAchievements = new ArrayList<>();
         this.bannerLock = new Object();
         this.retroMode = false;
+        this.muted = false;
         this.onMainMenu = false;
         this.activeBanner = null;
         this.bannerExpiresAtNanos = 0L;
@@ -111,12 +117,31 @@ public class CliView implements GameView, MapMakerView, MapSelectionView {
     }
 
     /**
-     * Membersihkan layar lalu menampilkan menu utama dan Top 5 Leaderboard.
+     * Membersihkan layar lalu menampilkan menu utama (7 opsi, tanpa panel leaderboard di sebelahnya).
      */
     @Override
     public void showMenu() {
         onMainMenu = true;
         renderMainMenu(null);
+    }
+
+    /**
+     * Menampilkan konfirmasi singkat sebelum menutup game (0 = Batal, 1 = Keluar).
+     */
+    @Override
+    public void showExitConfirm(int selectedIndex) {
+        onMainMenu = false;
+        StringBuilder sb = new StringBuilder();
+        sb.append(CLEAR_SCREEN);
+        sb.append("=== KELUAR GAME? ===\n\n");
+        sb.append("Yakin ingin keluar dari Nangor Blast?\n\n");
+        if (selectedIndex == 1) {
+            sb.append("  [1] Batal   > [2] Keluar\n");
+        } else {
+            sb.append("> [1] Batal     [2] Keluar\n");
+        }
+        sb.append("\nPilih [1] Batal, [2] Keluar, atau Esc untuk batal: ");
+        print(sb.toString());
     }
 
     private void renderMainMenu(String banner) {
@@ -126,22 +151,26 @@ public class CliView implements GameView, MapMakerView, MapSelectionView {
         if (retroMode) {
             sb.append(" [RETRO]");
         }
+        if (muted) {
+            sb.append(" [MUTED]");
+        }
         sb.append(" ===\n\n");
         sb.append("1. Start Game\n");
         sb.append("2. Start Co-op\n");
         sb.append("3. Map Maker\n");
         sb.append("4. How to Play\n");
-        sb.append("0. Exit\n\n");
-        appendLeaderboard(sb);
+        sb.append("5. Leaderboard\n");
+        sb.append("6. Achievements\n");
+        sb.append("0. Exit\n");
         if (banner != null && !banner.isEmpty()) {
             sb.append("\n>>> ").append(banner).append(" <<<\n");
         }
-        sb.append("\nPilih menu (0-4): ");
+        sb.append("\nPilih menu (0-6): ");
         print(sb.toString());
     }
 
     /**
-     * Membersihkan layar lalu menampilkan tujuan game, daftar kontrol, dan koleksi achievement.
+     * Membersihkan layar lalu menampilkan tujuan game dan daftar kontrol (tanpa koleksi achievement).
      */
     @Override
     public void showHowToPlay() {
@@ -155,14 +184,59 @@ public class CliView implements GameView, MapMakerView, MapSelectionView {
         sb.append("            T pilih Remote, Q ledakkan Remote Bomb\n");
         sb.append("Kontrol P2: I J K L gerak, N pasang bomb, U pilih Normal, O pilih Pumped,\n");
         sb.append("            Y pilih Remote, P ledakkan Remote Bomb\n");
-        sb.append("Menu utama: 1 Start Game, 2 Start Co-op, 3 Map Maker, 4 How to Play, 0 Exit\n");
+        sb.append("Menu utama: 1 Start Game, 2 Start Co-op, 3 Map Maker, 4 How to Play,\n");
+        sb.append("            5 Leaderboard, 6 Achievements, 0 Exit\n");
         sb.append("Saat main : Esc atau X untuk pause\n");
         sb.append("Suara     : M untuk mute atau unmute (di menu maupun saat main)\n");
-        sb.append("Saat pause: 1 lanjut, 2 restart, 3 kembali ke menu\n");
-        sb.append("WIN/LOSE  : 1 main lagi, 2 kembali ke menu\n\n");
+        sb.append("Saat pause: 1 lanjut, 2 restart, 3 kembali ke menu (Esc untuk lanjut)\n");
+        sb.append("WIN/LOSE  : 1 main lagi, 2 kembali ke menu\n");
+        sb.append("\nTekan tombol apa saja untuk kembali ke menu.");
+        print(sb.toString());
+    }
+
+    /**
+     * Membersihkan layar lalu menampilkan Top 5 Leaderboard per map pada layar tersendiri.
+     */
+    @Override
+    public void showLeaderboard() {
+        onMainMenu = false;
+        StringBuilder sb = new StringBuilder();
+        sb.append(CLEAR_SCREEN);
+        sb.append("=== LEADERBOARD ===\n\n");
+        appendLeaderboard(sb);
+        sb.append("\nA/D: ganti map  |  Esc: kembali ke menu.");
+        print(sb.toString());
+    }
+
+    /**
+     * Membersihkan layar lalu menampilkan koleksi Achievements beserta progres X/7 pada layar tersendiri.
+     */
+    @Override
+    public void showAchievements() {
+        onMainMenu = false;
+        StringBuilder sb = new StringBuilder();
+        sb.append(CLEAR_SCREEN);
+        Achievement[] all = Achievement.values();
+        int count = (unlockedAchievements == null) ? 0 : unlockedAchievements.size();
+        sb.append("=== ACHIEVEMENTS (").append(count).append('/').append(all.length).append(") ===\n\n");
         appendAchievementCollection(sb);
         sb.append("\nTekan tombol apa saja untuk kembali ke menu.");
         print(sb.toString());
+    }
+
+    @Override
+    public void setMenuCursor(int index) {
+        // Mode CLI memilih langsung dengan angka 0-6, jadi sorotan kursor grafis tidak dicetak ulang.
+    }
+
+    @Override
+    public void setPauseCursor(int index) {
+        // Mode CLI memilih langsung dengan angka 1-3 atau Esc.
+    }
+
+    @Override
+    public void setResultCursor(int index) {
+        // Mode CLI memilih langsung dengan angka 1-2.
     }
 
     /**
@@ -276,6 +350,19 @@ public class CliView implements GameView, MapMakerView, MapSelectionView {
     }
 
     @Override
+    public void setLeaderboardView(List<String> mapNames, int selectedMapIndex, List<HighScoreEntry> entries) {
+        if (mapNames == null) {
+            this.leaderboardMapNames = new ArrayList<>();
+            this.leaderboardMapIndex = 0;
+        } else {
+            this.leaderboardMapNames = new ArrayList<>(mapNames);
+            int maxIndex = Math.max(0, this.leaderboardMapNames.size() - 1);
+            this.leaderboardMapIndex = Math.max(0, Math.min(maxIndex, selectedMapIndex));
+        }
+        setLeaderboard(entries);
+    }
+
+    @Override
     public void setUnlockedAchievements(Set<Achievement> unlocked) {
         if (unlocked == null) {
             this.unlockedAchievements = new HashSet<>();
@@ -335,6 +422,14 @@ public class CliView implements GameView, MapMakerView, MapSelectionView {
     }
 
     @Override
+    public void setMuted(boolean muted) {
+        this.muted = muted;
+        if (onMainMenu) {
+            renderMainMenu(readActiveBanner());
+        }
+    }
+
+    @Override
     public void showBannerText(String text, boolean bigShake) {
         if (text == null || text.isEmpty()) {
             return;
@@ -376,9 +471,14 @@ public class CliView implements GameView, MapMakerView, MapSelectionView {
     }
 
     private void appendLeaderboard(StringBuilder sb) {
-        sb.append("--- TOP 5 LEADERBOARD ---\n");
+        if (!leaderboardMapNames.isEmpty()) {
+            String activeMap = leaderboardMapNames.get(leaderboardMapIndex);
+            sb.append("< ").append(activeMap)
+                    .append(" (").append(leaderboardMapIndex + 1)
+                    .append('/').append(leaderboardMapNames.size()).append(") >\n\n");
+        }
         if (leaderboard.isEmpty()) {
-            sb.append("Belum ada skor\n");
+            sb.append("Belum ada skor untuk map ini\n");
             return;
         }
         for (int i = 0; i < leaderboard.size(); i++) {
@@ -391,14 +491,13 @@ public class CliView implements GameView, MapMakerView, MapSelectionView {
     }
 
     private void appendAchievementCollection(StringBuilder sb) {
-        sb.append("--- KOLEKSI ACHIEVEMENT ---\n");
         for (Achievement achievement : Achievement.values()) {
-            if (unlockedAchievements.contains(achievement)) {
-                sb.append("- ").append(achievement.getTitle())
-                        .append(": ").append(achievement.getDescription()).append('\n');
-            } else {
-                sb.append("- ???\n");
-            }
+            boolean unlocked = unlockedAchievements.contains(achievement);
+            sb.append(unlocked ? "[TERBUKA]  " : "[TERKUNCI] ")
+                    .append(achievement.getTitle())
+                    .append(" - ")
+                    .append(achievement.getDescription())
+                    .append('\n');
         }
     }
 
@@ -637,8 +736,11 @@ public class CliView implements GameView, MapMakerView, MapSelectionView {
         int secondsLeft = (int) Math.max(0.0, game.getTimer());
         sb.append("Score: ").append(game.getScore())
                 .append("   Timer: ").append(secondsLeft)
-                .append("   Status: ").append(game.getGameState())
-                .append('\n');
+                .append("   Status: ").append(game.getGameState());
+        if (muted) {
+            sb.append("   [MUTED]");
+        }
+        sb.append('\n');
         List<Player> players = game.getPlayers();
         if (players == null) {
             return;

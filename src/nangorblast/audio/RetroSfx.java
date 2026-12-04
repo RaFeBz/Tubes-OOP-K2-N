@@ -36,6 +36,8 @@ public class RetroSfx {
         PAUSE_OFF(1),
         ACHIEVEMENT(1),
         NAME_CONFIRM(1),
+        SCORE_TICK(3),
+        RANK_STAMP(1),
         COIN(1),
         EXPLOSION_MODE(1),
         BOMB_PLACED(3),
@@ -218,6 +220,10 @@ public class RetroSfx {
                 return synthSparkle(new int[] {79, 83, 86, 91}, 0.075, 0.48);
             case NAME_CONFIRM:
                 return synthSparkle(new int[] {72, 79, 84}, 0.090, 0.48);
+            case SCORE_TICK:
+                return synthScoreTick();
+            case RANK_STAMP:
+                return synthRankStamp();
             case COIN:
                 return synthCoin();
             case EXPLOSION_MODE:
@@ -287,6 +293,38 @@ public class RetroSfx {
         addTone(buffer, 0, first, b5, b5, Wave.SQUARE, 0.25, 0.42);
         addTone(buffer, first, second, e6, e6, Wave.SQUARE, 0.25, 0.42);
         addTone(buffer, first, second, e6, e6, Wave.SINE, 0.5, 0.22);
+        return toPcm(buffer);
+    }
+
+    /**
+     * Blip singkat dan renyah (38 ms) saat angka skor layar hasil sedang naik (count-up).
+     */
+    private byte[] synthScoreTick() {
+        int total = samplesFor(0.038);
+        double[] buffer = new double[total];
+        addTone(buffer, 0, total, midiToFreq(84), midiToFreq(88), Wave.SQUARE, 0.25, 0.26);
+        addTone(buffer, 0, total / 2, midiToFreq(91), midiToFreq(91), Wave.SINE, 0.5, 0.12);
+        return toPcm(buffer);
+    }
+
+    /**
+     * Bantingan thud tegas diikuti akor fanfare 16-bit singkat saat stempel Rank mendarat di layar hasil.
+     */
+    private byte[] synthRankStamp() {
+        int total = samplesFor(0.380);
+        double[] buffer = new double[total];
+        addTone(buffer, 0, samplesFor(0.140), 175.0, 42.0, Wave.TRIANGLE, 0.5, 0.50);
+        addFilteredNoise(buffer, 0, samplesFor(0.055), 0.42, 0.08, 0.34);
+        int chordStart = samplesFor(0.035);
+        int stagger = samplesFor(0.018);
+        int[] chordNotes = {72, 76, 79, 84};
+        for (int i = 0; i < chordNotes.length; i++) {
+            int start = chordStart + i * stagger;
+            int length = total - start;
+            double freq = midiToFreq(chordNotes[i]);
+            addTone(buffer, start, length, freq, freq, Wave.SQUARE, 0.30, 0.14);
+            addTone(buffer, start, length, freq, freq, Wave.SINE, 0.50, 0.10);
+        }
         return toPcm(buffer);
     }
 

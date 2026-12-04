@@ -45,8 +45,14 @@ public class Main {
     private static void runGui(AudioManager audio) {
         SwingInputHandler input = new SwingInputHandler();
         SwingView view = new SwingView(input, Thread.currentThread());
+        view.setNavigationSound(() -> audio.playMenuSelect());
+        view.setScoreTickSound(() -> audio.playScoreTick());
+        view.setRankStampSound(() -> audio.playRankStamp());
         try {
-            new GameController(view, input, audio).showMenu();
+            GameController controller = new GameController(view, input, audio);
+            controller.setMapMakerView(view);
+            controller.setMapSelectionView(view);
+            controller.showMenu();
         } finally {
             view.close();
         }

@@ -214,7 +214,7 @@ public class SwingInputHandler extends KeyAdapter implements InputHandler, Repea
         if (isModifierKey(keyCode)) {
             return;
         }
-        InputCommand cmd = KeyboardInputHandler.translate(toTerminalKey(keyCode));
+        InputCommand cmd = translateSwingKey(keyCode);
         if (cmd == null) {
             return;
         }
@@ -235,15 +235,40 @@ public class SwingInputHandler extends KeyAdapter implements InputHandler, Repea
     }
 
     /**
+     * Menerjemahkan tombol Swing: tombol panah dan Enter/Space dipetakan ke aksi navigasi menu GUI,
+     * sedangkan tombol huruf, angka (termasuk numpad), dan Esc memakai pemetaan bersama KeyboardInputHandler.
+     */
+    private static InputCommand translateSwingKey(int keyCode) {
+        switch (keyCode) {
+            case KeyEvent.VK_UP:
+                return new InputCommand(InputCommand.PLAYER_ONE, PlayerAction.MENU_UP);
+            case KeyEvent.VK_DOWN:
+                return new InputCommand(InputCommand.PLAYER_ONE, PlayerAction.MENU_DOWN);
+            case KeyEvent.VK_LEFT:
+                return new InputCommand(InputCommand.PLAYER_ONE, PlayerAction.MENU_LEFT);
+            case KeyEvent.VK_RIGHT:
+                return new InputCommand(InputCommand.PLAYER_ONE, PlayerAction.MENU_RIGHT);
+            case KeyEvent.VK_ENTER:
+            case KeyEvent.VK_SPACE:
+                return new InputCommand(InputCommand.PLAYER_ONE, PlayerAction.MENU_CONFIRM);
+            default:
+                return KeyboardInputHandler.translate(toTerminalKey(keyCode));
+        }
+    }
+
+    /**
      * Mengubah kode tombol Swing menjadi kode karakter seperti yang dibaca terminal.
-     * Kode VK huruf dan angka sama dengan kode ASCII-nya ('A' sampai 'Z', '0' sampai '9'), dan Esc sama dengan 27.
-     * Tombol lain (misalnya panah) diubah menjadi 0 supaya translate menghasilkan command NONE.
+     * Kode VK huruf dan angka (termasuk numpad) sama dengan kode ASCII-nya, dan Esc sama dengan 27.
+     * Tombol lain diubah menjadi 0 supaya translate menghasilkan command NONE.
      */
     private static int toTerminalKey(int keyCode) {
         boolean letter = keyCode >= KeyEvent.VK_A && keyCode <= KeyEvent.VK_Z;
         boolean digit = keyCode >= KeyEvent.VK_0 && keyCode <= KeyEvent.VK_9;
         if (letter || digit) {
             return keyCode;
+        }
+        if (keyCode >= KeyEvent.VK_NUMPAD0 && keyCode <= KeyEvent.VK_NUMPAD9) {
+            return '0' + (keyCode - KeyEvent.VK_NUMPAD0);
         }
         if (keyCode == KeyEvent.VK_ESCAPE) {
             return KeyboardInputHandler.ESCAPE;
