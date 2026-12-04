@@ -126,6 +126,66 @@ public final class Palette {
     public static final Color OVERLAY = new Color(0, 0, 0, 170);
     public static final Color DAMAGE_FLASH = new Color(0xFF3B3B);
 
+    // Ranking (B07)
+    public static final Color RANK_S = new Color(0xFFD166);
+    public static final Color RANK_S_LIGHT = new Color(0xFFF3B0);
+    public static final Color RANK_S_DARK = new Color(0xB87D14);
+    public static final Color RANK_A = new Color(0x7FD1F0);
+    public static final Color RANK_A_LIGHT = new Color(0xCCF0FF);
+    public static final Color RANK_A_DARK = new Color(0x2F7FA3);
+    public static final Color RANK_B = new Color(0x8DB255);
+    public static final Color RANK_B_LIGHT = new Color(0xC5E58E);
+    public static final Color RANK_B_DARK = new Color(0x4E6E24);
+    public static final Color RANK_C = new Color(0xFF6B6B);
+    public static final Color RANK_C_LIGHT = new Color(0xFFA8A8);
+    public static final Color RANK_C_DARK = new Color(0xA62C2C);
+
+    // Panel dan elemen UI arcade 16-bit
+    public static final Color UI_PANEL_BG = new Color(0x0D2142);
+    public static final Color UI_PANEL_INNER = new Color(0x132E59);
+    public static final Color UI_PANEL_SLOT = new Color(0x091730);
+    public static final Color UI_PANEL_SHADOW = new Color(0x061024);
+    public static final Color UI_DROP_SHADOW = new Color(8, 12, 26, 175);
+    public static final Color UI_BORDER_GOLD = new Color(0xE0A82E);
+    public static final Color UI_BORDER_GOLD_LIGHT = new Color(0xFFE58F);
+    public static final Color UI_BORDER_GOLD_DARK = new Color(0x8A5B10);
+    public static final Color UI_BORDER_STEEL = new Color(0x3B6699);
+    public static final Color UI_BORDER_STEEL_LIGHT = new Color(0x6FA3DB);
+    public static final Color UI_BORDER_STEEL_DARK = new Color(0x1D395C);
+    public static final Color UI_RIBBON_BG = new Color(0x1B4D89);
+    public static final Color UI_RIBBON_LIGHT = new Color(0x52A5E0);
+    public static final Color UI_RIBBON_DARK = new Color(0x0F2E54);
+    public static final Color UI_ERROR_BG = new Color(0x4A131C);
+    public static final Color UI_ERROR_BORDER = new Color(0xE84A3C);
+
+    // Tombol keycap 3D
+    public static final Color KEYCAP_FACE = new Color(0x1E4173);
+    public static final Color KEYCAP_HIGHLIGHT = new Color(0x629CE0);
+    public static final Color KEYCAP_EDGE = new Color(0x0D203D);
+
+    // Gradasi logo judul matahari pantai
+    public static final Color LOGO_TOP = new Color(0xFFF3B0);
+    public static final Color LOGO_MID = new Color(0xFFB703);
+    public static final Color LOGO_BOTTOM = new Color(0xFB5607);
+    public static final Color LOGO_SHADOW = new Color(0x4A1809);
+
+    // Medali leaderboard dan ikon achievement
+    public static final Color MEDAL_GOLD_LIGHT = new Color(0xFFF3B0);
+    public static final Color MEDAL_GOLD = new Color(0xFFD166);
+    public static final Color MEDAL_GOLD_DARK = new Color(0xB87D14);
+    public static final Color MEDAL_SILVER_LIGHT = new Color(0xF5F8FA);
+    public static final Color MEDAL_SILVER = new Color(0xB8C7D4);
+    public static final Color MEDAL_SILVER_DARK = new Color(0x667785);
+    public static final Color MEDAL_BRONZE_LIGHT = new Color(0xF0B27A);
+    public static final Color MEDAL_BRONZE = new Color(0xCD7F32);
+    public static final Color MEDAL_BRONZE_DARK = new Color(0x7A4414);
+    public static final Color LOCK_LIGHT = new Color(0x8D99AE);
+    public static final Color LOCK_MID = new Color(0x5A677D);
+    public static final Color LOCK_DARK = new Color(0x2F3847);
+    public static final Color FIRE_ORANGE = new Color(0xFB5607);
+    public static final Color ICE_CYAN = new Color(0x72EFDD);
+    public static final Color ICE_DARK = new Color(0x2A9D8F);
+
     // Palet retro (easter egg, tahap 5)
     public static final Color RETRO_DARKEST = new Color(0x0F380F);
     public static final Color RETRO_DARK = new Color(0x306230);

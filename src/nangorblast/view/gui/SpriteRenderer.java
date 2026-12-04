@@ -9,6 +9,7 @@ import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.Stroke;
 
+import nangorblast.bonus.Achievement;
 import nangorblast.map.MapLoader;
 
 /**
@@ -377,11 +378,46 @@ public class SpriteRenderer {
     // ===== Ikon HUD dan legenda =====
 
     /**
-     * Deeper diam menghadap kanan, untuk legenda How to Play.
+     * Deeper diam, untuk legenda How to Play dan dekorasi layar judul.
      */
     public void drawPlayerIcon(Graphics2D g, int playerIndex, int px, int py) {
+        drawPlayerIcon(g, playerIndex, px, py, false);
+    }
+
+    /**
+     * Deeper diam dengan opsi menghadap kiri untuk komposisi layar judul.
+     */
+    public void drawPlayerIcon(Graphics2D g, int playerIndex, int px, int py, boolean facingLeft) {
         drawShadow(g, px, py);
-        library.getDiver(playerIndex, 0).draw(g, px, py, SCALE, false);
+        library.getDiver(playerIndex, 0).draw(g, px, py, SCALE, facingLeft);
+    }
+
+    /**
+     * Ikon achievement 12 x 12 (atau ikon gembok jika unlocked false) dengan skala piksel tertentu.
+     */
+    public void drawAchievementIcon(Graphics2D g, Achievement achievement, boolean unlocked, int x, int y, int scale) {
+        PixelSprite sprite = unlocked ? library.getAchievementIcon(achievement) : library.getLockedAchievementIcon();
+        sprite.draw(g, x, y, scale, false);
+    }
+
+    /**
+     * Ikon medali leaderboard 12 x 12 (#1 mahkota emas, #2 perak, #3 perunggu).
+     */
+    public void drawMedalIcon(Graphics2D g, int rankIndex, int x, int y, int scale) {
+        PixelSprite sprite = library.getMedalIcon(rankIndex);
+        if (sprite != null) {
+            sprite.draw(g, x, y, scale, false);
+        }
+    }
+
+    /**
+     * Ikon mini 12 x 12 untuk baris menu utama.
+     */
+    public void drawMenuIcon(Graphics2D g, int menuIndex, int x, int y, int scale) {
+        PixelSprite sprite = library.getMenuIcon(menuIndex);
+        if (sprite != null) {
+            sprite.draw(g, x, y, scale, false);
+        }
     }
 
     /**

@@ -53,10 +53,18 @@ public class AudioManager implements GameEventListener {
     // Efek bunyi (bagian 5.4) memakai channel 2 supaya tidak bertabrakan dengan melodi dan bass.
     public static final int EFFECT_CHANNEL = 2;
     public static final int EFFECT_VELOCITY = 100;
+    public static final int UI_EFFECT_VELOCITY = 90;
     // Lama satu not efek (mikrodetik). Not efek dibuat pendek dan cepat.
     public static final long EFFECT_NOTE_MICROS = 100_000;
+    public static final long MENU_BLIP_MICROS = 55_000;
+    public static final long MENU_START_MICROS = 70_000;
+    public static final long MENU_ERROR_MICROS = 80_000;
+    public static final long PAUSE_CHIME_MICROS = 65_000;
+    public static final long ACHIEVEMENT_NOTE_MICROS = 65_000;
+    public static final long NAME_CONFIRM_MICROS = 85_000;
     public static final int PROGRAM_WOODBLOCK = 115;
     public static final int PROGRAM_GLOCKENSPIEL = 9;
+    public static final int PROGRAM_SQUARE_LEAD = Song.PROGRAM_SQUARE_LEAD;
     public static final int PROGRAM_SAW_LEAD = Song.PROGRAM_SAW_LEAD;
     public static final int CRASH = 49;
 
@@ -363,6 +371,67 @@ public class AudioManager implements GameEventListener {
     }
 
     /**
+     * Blip 2-not retro singkat saat navigasi menu, buka/tutup How to Play, atau geser huruf nama arcade.
+     */
+    public synchronized void playMenuSelect() {
+        if (!available || muted) {
+            return;
+        }
+        playNotes(PROGRAM_SQUARE_LEAD, "E5 A5", MENU_BLIP_MICROS, UI_EFFECT_VELOCITY);
+    }
+
+    /**
+     * Arpeggio retro singkat penuh semangat saat memulai atau mengulang permainan.
+     */
+    public synchronized void playGameStart() {
+        if (!available || muted) {
+            return;
+        }
+        playNotes(PROGRAM_SQUARE_LEAD, "C5 E5 G5 C6", MENU_START_MICROS, EFFECT_VELOCITY);
+    }
+
+    /**
+     * Buzz 2-not nada rendah saat tombol tidak valid atau fitur belum tersedia ditekan.
+     */
+    public synchronized void playMenuError() {
+        if (!available || muted) {
+            return;
+        }
+        playNotes(PROGRAM_SAW_LEAD, "F3 D3", MENU_ERROR_MICROS, UI_EFFECT_VELOCITY);
+    }
+
+    /**
+     * Chime 2-not khas konsol retro saat pause (nada naik) dan resume (nada turun cerah).
+     */
+    public synchronized void playPauseToggle(boolean pausing) {
+        if (!available || muted) {
+            return;
+        }
+        String notes = pausing ? "G5 C6" : "E6 C6";
+        playNotes(PROGRAM_SQUARE_LEAD, notes, PAUSE_CHIME_MICROS, UI_EFFECT_VELOCITY);
+    }
+
+    /**
+     * Arpeggio sparkle nada tinggi saat toast achievement muncul.
+     */
+    public synchronized void playAchievementUnlock() {
+        if (!available || muted) {
+            return;
+        }
+        playNotes(PROGRAM_GLOCKENSPIEL, "G5 B5 D6 G6", ACHIEVEMENT_NOTE_MICROS, EFFECT_VELOCITY);
+    }
+
+    /**
+     * Fanfare mini 3-not saat menyimpan nama high score arcade.
+     */
+    public synchronized void playNameConfirm() {
+        if (!available || muted) {
+            return;
+        }
+        playNotes(PROGRAM_GLOCKENSPIEL, "C5 G5 C6", NAME_CONFIRM_MICROS, EFFECT_VELOCITY);
+    }
+
+    /**
      * Memuat lagu ke sequencer lalu memutarnya dari awal. Tema diulang terus, jingle sekali saja.
      */
     private void playSong(Song song, float tempo) {
@@ -417,14 +486,18 @@ public class AudioManager implements GameEventListener {
      * timestamp (mikrodetik), jadi not berikutnya dan note-off dijadwalkan synthesizer tanpa perlu menunggu.
      */
     private void playNotes(int program, String notes) {
+        playNotes(program, notes, EFFECT_NOTE_MICROS, EFFECT_VELOCITY);
+    }
+
+    private void playNotes(int program, String notes, long noteMicros, int velocity) {
         String[] names = notes.split(" ");
         long now = synthesizer.getMicrosecondPosition();
         send(ShortMessage.PROGRAM_CHANGE, EFFECT_CHANNEL, program, 0, now);
         for (int i = 0; i < names.length; i++) {
             int note = Song.noteNumber(names[i]);
-            long start = now + i * EFFECT_NOTE_MICROS;
-            send(ShortMessage.NOTE_ON, EFFECT_CHANNEL, note, EFFECT_VELOCITY, start);
-            send(ShortMessage.NOTE_OFF, EFFECT_CHANNEL, note, 0, start + EFFECT_NOTE_MICROS);
+            long start = now + i * noteMicros;
+            send(ShortMessage.NOTE_ON, EFFECT_CHANNEL, note, velocity, start);
+            send(ShortMessage.NOTE_OFF, EFFECT_CHANNEL, note, 0, start + noteMicros);
         }
     }
 

@@ -1,8 +1,11 @@
 package nangorblast.view.gui;
 
 import java.awt.Color;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.Map;
+
+import nangorblast.bonus.Achievement;
 
 /**
  * Semua sprite pixel art GUI, dibuat sekali saat GUI mulai (B01 tahap 2).
@@ -14,6 +17,7 @@ public class SpriteLibrary {
 
     public static final int SIZE = 16;
     public static final int ICON_SIZE = 8;
+    public static final int UI_ICON_SIZE = 12;
 
     // ===== Data pixel art yang diketik manual =====
 
@@ -285,6 +289,247 @@ public class SpriteLibrary {
         "........"
     };
 
+    // Ikon 12 x 12 untuk 7 achievement, gembok terkunci, medali leaderboard, dan ikon baris menu.
+    private static final String[] ACH_EXPLOSION = {
+        ".....KK.....",
+        "....KORK....",
+        "..KKOGGK.K..",
+        "..KOGlGOKK..",
+        ".KROlWlGOK..",
+        "KROGlWWlORK.",
+        "KROlWWlGORK.",
+        ".KROGlGORK..",
+        "..KROGGORK..",
+        "..KKROORKK..",
+        "....KKKK....",
+        "............"
+    };
+
+    private static final String[] ACH_GOTTA_BOMB = {
+        ".....KK.....",
+        "...KKRRKK...",
+        "..KmmRRmmK..",
+        ".KmmmRRmmmK.",
+        ".KmmKmmKmmK.",
+        "KRRRRWWWRRRK",
+        ".KmmmmmmmmK.",
+        "..KKKKKKKK..",
+        "..Km.KK.mK..",
+        "...K.RR.K...",
+        ".....KK.....",
+        "............"
+    };
+
+    private static final String[] ACH_PLUS_ULTRA = {
+        "....K..K....",
+        "...KOKKOK...",
+        "..KGlKKlGK..",
+        ".KOGlKKlGOK.",
+        "KRRROGGORRRK",
+        "KRlRRRRRRrRK",
+        "KRRRRRRRRrRK",
+        ".KRRRRRRrRK.",
+        "..KRRRRrRK..",
+        "...KRRrRK...",
+        "....KrrK....",
+        ".....KK....."
+    };
+
+    private static final String[] ACH_ULTRA_INSTINCT = {
+        ".....KK.....",
+        "...KKCCKK...",
+        "..KCWWWWCK..",
+        ".KCWWllWWCK.",
+        ".KCUWllWUCK.",
+        ".KCUUWWUUCK.",
+        ".KCUUUUuUCK.",
+        "..KCUUuUCK..",
+        "..KCUUuUCK..",
+        "...KCUUCK...",
+        "....KCCK....",
+        ".....KK....."
+    };
+
+    private static final String[] ACH_SPEEDRUN = {
+        "....KKKK....",
+        "....KGGK....",
+        ".....KK.....",
+        "..KKKKKKKK..",
+        ".KGGWWWWGGK.",
+        ".KGWWWRWWGK.",
+        ".KGWWRWWWGK.",
+        ".KGWWKWWWGK.",
+        ".KGGWWWWGGK.",
+        "..KgGGGGgK..",
+        "...KKKKKK...",
+        "............"
+    };
+
+    private static final String[] ACH_ZA_WARUDO = {
+        ".KKKKKKKKKK.",
+        ".KllGGGGggK.",
+        "..KKKKKKKK..",
+        "..KCWWWWCK..",
+        "...KCCCCK...",
+        "....KccK....",
+        "....KccK....",
+        "...KCWWCK...",
+        "..KCCCCCCK..",
+        "..KKKKKKKK..",
+        ".KllGGGGggK.",
+        ".KKKKKKKKKK."
+    };
+
+    private static final String[] ACH_OMAE_WA = {
+        "........KO..",
+        ".......KOlK.",
+        "....KKKKK...",
+        "..KKDDDDKK..",
+        ".KDDWWWWDDK.",
+        ".KDWWWWWWDK.",
+        ".KDWKWWKWDK.",
+        ".KDDWWWWDDK.",
+        ".KdDDWKDDdK.",
+        "..KKddddKK..",
+        "....KKKK....",
+        "............"
+    };
+
+    private static final String[] ACH_LOCKED = {
+        "....KKKK....",
+        "...KLLLLK...",
+        "..KLKKKKLK..",
+        "..KLK..KLK..",
+        ".KKKKKKKKKK.",
+        ".KLLMMMMMkK.",
+        ".KLMKKKKMkK.",
+        ".KLMKkkKMkK.",
+        ".KLMKKKKMkK.",
+        ".KMMkKKkMkK.",
+        ".KkkkkkkkkK.",
+        "..KKKKKKKK.."
+    };
+
+    private static final String[] MEDAL_GOLD = {
+        "............",
+        ".....KK.....",
+        ".KK.KllK.KK.",
+        "KGlKKllKKGlK",
+        "KGlKGGGGKGlK",
+        "KGGGlGGlGGgK",
+        "KGRGGGGGGGRK",
+        "KGGGGGGGGggK",
+        ".KggggggggK.",
+        ".KllGGGGggK.",
+        "..KKKKKKKK..",
+        "............"
+    };
+
+    private static final String[] MEDAL_SILVER = {
+        "..KK....KK..",
+        "..KUKKKKUK..",
+        "...KUUUUK...",
+        "....KKKK....",
+        "..KKxxxxKK..",
+        ".KxxSSSSssK.",
+        ".KxSSxxSSsK.",
+        ".KxSSSSSSsK.",
+        ".KSSssssSSK.",
+        "..KKssssKK..",
+        "....KKKK....",
+        "............"
+    };
+
+    private static final String[] MEDAL_BRONZE = {
+        "..KK....KK..",
+        "..KRKKKKRK..",
+        "...KRRRRK...",
+        "....KKKK....",
+        "..KKnnnnKK..",
+        ".KnnBBBBbbK.",
+        ".KnBBnnBBbK.",
+        ".KnBBBBBBbK.",
+        ".KBBbbbbBBK.",
+        "..KKbbbbKK..",
+        "....KKKK....",
+        "............"
+    };
+
+    private static final String[] MENU_START = {
+        "........KO..",
+        ".......KOlK.",
+        "....KKKKK...",
+        "..KKDDDDKK..",
+        ".KDDxSDDDdK.",
+        ".KDxSDDDDDK.",
+        ".KDDDDDDDdK.",
+        ".KDDDDDDddK.",
+        ".KdDDDDdddK.",
+        "..KKddddKK..",
+        "....KKKK....",
+        "............"
+    };
+
+    private static final String[] MENU_COOP = {
+        "............",
+        "..KKK..KKK..",
+        ".KlllKKlllK.",
+        ".KlUUKKlUUK.",
+        "..KKK..KKK..",
+        ".KGGGKKPPPK.",
+        ".KGGgKKPPPK.",
+        ".KGGgKKPPPK.",
+        "..KKK..KKK..",
+        "..KgK..KPK..",
+        "..KKK..KKK..",
+        "............"
+    };
+
+    private static final String[] MENU_MAPMAKER = {
+        ".KKKKKKKKKK.",
+        ".KhhhhhhhhK.",
+        ".KhFFFFFFfK.",
+        ".KhfFhhFffK.",
+        ".KffffffffK.",
+        ".KhFFffFFfK.",
+        ".KhFFffFFfK.",
+        ".KffffffffK.",
+        ".KhfFhhFffK.",
+        ".KhFFFFFFfK.",
+        ".KffffffffK.",
+        ".KKKKKKKKKK."
+    };
+
+    private static final String[] MENU_HELP = {
+        "..KKKKKKKK..",
+        ".KUUCCCCUUK.",
+        ".KUWWWWWWUK.",
+        ".KUUUWWUUUK.",
+        ".KUUWWUUUUK.",
+        ".KUUWWUUUUK.",
+        ".KUUUUUUUUK.",
+        ".KUUWWUUUUK.",
+        ".KUUWWUUUUK.",
+        ".KuuUUUUuuK.",
+        "..KKKKKKKK..",
+        "............"
+    };
+
+    private static final String[] MENU_EXIT = {
+        ".KKKKKKK....",
+        ".KhhhhhK....",
+        ".KhFFFfK.K..",
+        ".KhFFFfKRKK.",
+        ".KhFFfKRRRK.",
+        ".KhFFRRRRRRK",
+        ".KhFFfKRRRK.",
+        ".KhFFFfKRKK.",
+        ".KhFFFfK.K..",
+        ".KfffffK....",
+        ".KKKKKKK....",
+        "............"
+    };
+
     // Simbol power-up sama dengan PowerUpType.getSymbol().
     private static final char BOMB_UP_SYMBOL = '+';
     private static final char FIRE_UP_SYMBOL = 'f';
@@ -320,6 +565,10 @@ public class SpriteLibrary {
     private final Map<Character, PixelSprite> powerUps;
     private final PixelSprite heartIcon;
     private final PixelSprite coin;
+    private final Map<Achievement, PixelSprite> achievementIcons;
+    private final PixelSprite lockedAchievementIcon;
+    private final PixelSprite[] medalIcons;
+    private final PixelSprite[] menuIcons;
 
     /**
      * Membangun semua sprite. Kalau ada data sprite yang salah ketik, PixelSprite langsung melempar exception.
@@ -364,6 +613,62 @@ public class SpriteLibrary {
         redHeart.put('W', Palette.EXIT_RED);
         this.heartIcon = new PixelSprite(ICON_HEART, redHeart);
         this.coin = new PixelSprite(shadedDisc(COIN_RADIUS, 't', 'A', 'a'), legend);
+
+        Map<Character, Color> uiLegend = uiIconLegend();
+        this.achievementIcons = new EnumMap<>(Achievement.class);
+        achievementIcons.put(Achievement.EXPLOSION, new PixelSprite(ACH_EXPLOSION, uiLegend));
+        achievementIcons.put(Achievement.GOTTA_BOMB_EM_ALL, new PixelSprite(ACH_GOTTA_BOMB, uiLegend));
+        achievementIcons.put(Achievement.PLUS_ULTRA, new PixelSprite(ACH_PLUS_ULTRA, uiLegend));
+        achievementIcons.put(Achievement.ULTRA_INSTINCT, new PixelSprite(ACH_ULTRA_INSTINCT, uiLegend));
+        achievementIcons.put(Achievement.SPEEDRUN_ANY_PERCENT, new PixelSprite(ACH_SPEEDRUN, uiLegend));
+        achievementIcons.put(Achievement.ZA_WARUDO, new PixelSprite(ACH_ZA_WARUDO, uiLegend));
+        achievementIcons.put(Achievement.OMAE_WA_MOU_SHINDEIRU, new PixelSprite(ACH_OMAE_WA, uiLegend));
+        this.lockedAchievementIcon = new PixelSprite(ACH_LOCKED, uiLegend);
+        this.medalIcons = new PixelSprite[] {
+            new PixelSprite(MEDAL_GOLD, uiLegend),
+            new PixelSprite(MEDAL_SILVER, uiLegend),
+            new PixelSprite(MEDAL_BRONZE, uiLegend)
+        };
+        this.menuIcons = new PixelSprite[] {
+            new PixelSprite(MENU_START, uiLegend),
+            new PixelSprite(MENU_COOP, uiLegend),
+            new PixelSprite(MENU_MAPMAKER, uiLegend),
+            new PixelSprite(MENU_HELP, uiLegend),
+            new PixelSprite(MENU_EXIT, uiLegend)
+        };
+    }
+
+    private static Map<Character, Color> uiIconLegend() {
+        Map<Character, Color> map = new HashMap<>();
+        map.put('K', Palette.OUTLINE);
+        map.put('W', Palette.WHITE);
+        map.put('g', Palette.MEDAL_GOLD_DARK);
+        map.put('G', Palette.MEDAL_GOLD);
+        map.put('l', Palette.MEDAL_GOLD_LIGHT);
+        map.put('s', Palette.MEDAL_SILVER_DARK);
+        map.put('S', Palette.MEDAL_SILVER);
+        map.put('x', Palette.MEDAL_SILVER_LIGHT);
+        map.put('b', Palette.MEDAL_BRONZE_DARK);
+        map.put('B', Palette.MEDAL_BRONZE);
+        map.put('n', Palette.MEDAL_BRONZE_LIGHT);
+        map.put('r', Palette.EXIT_RED_DARK);
+        map.put('R', Palette.EXIT_RED);
+        map.put('O', Palette.FIRE_ORANGE);
+        map.put('u', Palette.VISOR_DARK);
+        map.put('U', Palette.VISOR);
+        map.put('c', Palette.ICE_DARK);
+        map.put('C', Palette.ICE_CYAN);
+        map.put('P', Palette.P2_SUIT);
+        map.put('m', Palette.JELLY_CHASE);
+        map.put('k', Palette.LOCK_DARK);
+        map.put('M', Palette.LOCK_MID);
+        map.put('L', Palette.LOCK_LIGHT);
+        map.put('d', Palette.NORMAL_BOMB_DARK);
+        map.put('D', Palette.NORMAL_BOMB);
+        map.put('f', Palette.CRATE_LINE);
+        map.put('F', Palette.CRATE);
+        map.put('h', Palette.CRATE_LIGHT);
+        return map;
     }
 
     /**
@@ -634,5 +939,44 @@ public class SpriteLibrary {
      */
     public PixelSprite getHeartIcon() {
         return heartIcon;
+    }
+
+    /**
+     * Ikon pixel-art 12 x 12 untuk satu achievement, atau ikon gembok kalau achievement null.
+     */
+    public PixelSprite getAchievementIcon(Achievement achievement) {
+        if (achievement == null) {
+            return lockedAchievementIcon;
+        }
+        PixelSprite icon = achievementIcons.get(achievement);
+        return (icon != null) ? icon : lockedAchievementIcon;
+    }
+
+    /**
+     * Ikon gembok terkunci 12 x 12 untuk achievement yang belum terbuka.
+     */
+    public PixelSprite getLockedAchievementIcon() {
+        return lockedAchievementIcon;
+    }
+
+    /**
+     * Ikon medali leaderboard 12 x 12: 0 mahkota emas, 1 medali perak, 2 medali perunggu.
+     * Mengembalikan null untuk peringkat di bawah top 3.
+     */
+    public PixelSprite getMedalIcon(int rankIndex) {
+        if (rankIndex < 0 || rankIndex >= medalIcons.length) {
+            return null;
+        }
+        return medalIcons[rankIndex];
+    }
+
+    /**
+     * Ikon mini 12 x 12 untuk baris menu utama (0 Start, 1 Co-op, 2 Map Maker, 3 How to Play, 4 Exit).
+     */
+    public PixelSprite getMenuIcon(int menuIndex) {
+        if (menuIndex < 0 || menuIndex >= menuIcons.length) {
+            return null;
+        }
+        return menuIcons[menuIndex];
     }
 }

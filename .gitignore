@@ -7,6 +7,9 @@
 # Log game (java.util.logging)
 /logs/
 
+# Skor tertinggi lokal (B07)
+config/highscore.txt
+
 # Berkas sementara editor/OS
 *.swp
 *.swo
