@@ -94,6 +94,6 @@ Tekan `Ctrl+C` kapan saja di mode CLI untuk keluar dengan aman.
 | B03 | Map Maker | Editor map (CLI & GUI) dengan validasi penuh, hidden power-up, dan penyimpanan ke `config/custom/`. | Selesai |
 | B04 | Local Multiplayer | Mode Co-op 2 player pada satu keyboard dengan nyawa, kontrol, dan power-up terpisah serta score dan timer bersama. | Selesai |
 | B05 | Design Pattern | 5 Design Pattern: Singleton (`GameLogger`), Factory (`BombFactory`), Strategy (`AttackPattern`), State (`GameState`, `BossAttackState`, `EnemyState`, `GateState`), dan Event Notification (`GameEventBus`). | Selesai |
-| BXX | Soundtrack & SFX (B06) | BGM dinamis berbasis MIDI (menu, eksplorasi, Map Maker, boss, fase 2, timer < 60 dtk) serta SFX retro latensi rendah dan tombol mute (`M`). | Selesai |
-| BXX | Achievement, Ranking & Leaderboard (B07) | 7 Achievement dengan toast notifikasi, sistem Ranking (S/A/B/C), dan Top 5 Leaderboard per map di `config/highscore.txt`. | Selesai |
-| BXX | Easter Egg (B08) | Konami Code (palet Retro Game Boy), Explosion Mode, teks momen spesial, dan layar kredit. | Selesai |
+| B06 | Soundtrack & SFX | BGM dinamis berbasis MIDI (menu, eksplorasi, Map Maker, boss, fase 2, timer < 60 dtk) serta SFX retro latensi rendah dan tombol mute (`M`). | Selesai |
+| B07 | Achievement, Ranking & Leaderboard | 7 Achievement dengan toast notifikasi, sistem Ranking (S/A/B/C), dan Top 5 Leaderboard per map di `config/highscore.txt`. | Selesai |
+| B08 | Easter Egg | Konami Code (palet Retro Game Boy), Explosion Mode, teks momen spesial, dan layar kredit. | Selesai |
